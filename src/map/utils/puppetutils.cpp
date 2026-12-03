@@ -22,9 +22,11 @@
 #include "puppetutils.h"
 #include "battleutils.h"
 #include "charutils.h"
+#include "data/enums/automaton_frame.h"
+#include "data/enums/automaton_head.h"
+#include "data/enums/msg_basic.h"
 #include "entities/automaton_entity.h"
 #include "enums/automaton.h"
-#include "enums/msg_basic.h"
 #include "items/item_puppet.h"
 #include "itemutils.h"
 #include "lua/luautils.h"
@@ -39,77 +41,87 @@ namespace
 {
 
 // Returns automaton model ID for given frame and head
-auto calculateAutomatonModel(const AutomatonFrame frame, const AutomatonHead head) -> uint16
+auto calculateAutomatonModel(const xi::AutomatonFrame frame, const xi::AutomatonHead head) -> uint16
 {
     switch (frame)
     {
-        case AutomatonFrame::Harlequin:
+        case xi::AutomatonFrame::Harlequin:
             switch (head)
             {
-                case AutomatonHead::Harlequin:
+                case xi::AutomatonHead::Harlequin:
                     return 0x07B9;
-                case AutomatonHead::Valoredge:
+                case xi::AutomatonHead::Valoredge:
                     return 0x07BA;
-                case AutomatonHead::Sharpshot:
+                case xi::AutomatonHead::Sharpshot:
                     return 0x07BC;
-                case AutomatonHead::Stormwaker:
+                case xi::AutomatonHead::Stormwaker:
                     return 0x07BB;
-                case AutomatonHead::Soulsoother:
+                case xi::AutomatonHead::Soulsoother:
                     return 0x07D3;
-                case AutomatonHead::Spiritreaver:
+                case xi::AutomatonHead::Spiritreaver:
                     return 0x07D7;
+                case xi::AutomatonHead::None:
+                    break;
             }
             break;
-        case AutomatonFrame::Valoredge:
+        case xi::AutomatonFrame::Valoredge:
             switch (head)
             {
-                case AutomatonHead::Harlequin:
+                case xi::AutomatonHead::Harlequin:
                     return 0x07BE;
-                case AutomatonHead::Valoredge:
+                case xi::AutomatonHead::Valoredge:
                     return 0x07BF;
-                case AutomatonHead::Sharpshot:
+                case xi::AutomatonHead::Sharpshot:
                     return 0x07C1;
-                case AutomatonHead::Stormwaker:
+                case xi::AutomatonHead::Stormwaker:
                     return 0x07C0;
-                case AutomatonHead::Soulsoother:
+                case xi::AutomatonHead::Soulsoother:
                     return 0x07D4;
-                case AutomatonHead::Spiritreaver:
+                case xi::AutomatonHead::Spiritreaver:
                     return 0x07D8;
+                case xi::AutomatonHead::None:
+                    break;
             }
             break;
-        case AutomatonFrame::Sharpshot:
+        case xi::AutomatonFrame::Sharpshot:
             switch (head)
             {
-                case AutomatonHead::Harlequin:
+                case xi::AutomatonHead::Harlequin:
                     return 0x07C3;
-                case AutomatonHead::Valoredge:
+                case xi::AutomatonHead::Valoredge:
                     return 0x07C4;
-                case AutomatonHead::Sharpshot:
+                case xi::AutomatonHead::Sharpshot:
                     return 0x07C6;
-                case AutomatonHead::Stormwaker:
+                case xi::AutomatonHead::Stormwaker:
                     return 0x07C5;
-                case AutomatonHead::Soulsoother:
+                case xi::AutomatonHead::Soulsoother:
                     return 0x07D5;
-                case AutomatonHead::Spiritreaver:
+                case xi::AutomatonHead::Spiritreaver:
                     return 0x07D9;
+                case xi::AutomatonHead::None:
+                    break;
             }
             break;
-        case AutomatonFrame::Stormwaker:
+        case xi::AutomatonFrame::Stormwaker:
             switch (head)
             {
-                case AutomatonHead::Harlequin:
+                case xi::AutomatonHead::Harlequin:
                     return 0x07C8;
-                case AutomatonHead::Valoredge:
+                case xi::AutomatonHead::Valoredge:
                     return 0x07C9;
-                case AutomatonHead::Sharpshot:
+                case xi::AutomatonHead::Sharpshot:
                     return 0x07CB;
-                case AutomatonHead::Stormwaker:
+                case xi::AutomatonHead::Stormwaker:
                     return 0x07CA;
-                case AutomatonHead::Soulsoother:
+                case xi::AutomatonHead::Soulsoother:
                     return 0x07D6;
-                case AutomatonHead::Spiritreaver:
+                case xi::AutomatonHead::Spiritreaver:
                     return 0x07DA;
+                case xi::AutomatonHead::None:
+                    break;
             }
+            break;
+        case xi::AutomatonFrame::None:
             break;
     }
 
@@ -122,11 +134,12 @@ void LoadAutomaton(CCharEntity* PChar)
 {
     TracyZoneScoped;
 
-    const char* Query = "SELECT unlocked_attachments, name, equipped_attachments FROM "
-                        "char_pet LEFT JOIN pet_name ON automatonid = id "
-                        "WHERE charid = ?";
+    constexpr auto query = db::Query(
+        "SELECT unlocked_attachments, name, equipped_attachments FROM "
+        "char_pet LEFT JOIN pet_name ON automatonid = id "
+        "WHERE charid = ?");
 
-    auto rset = db::preparedStmt(Query, PChar->id);
+    const auto rset = db::preparedStmt(query, PChar->id);
     if (rset && rset->rowsCount() && rset->next())
     {
         db::extractFromBlob(rset, "unlocked_attachments", PChar->m_unlockedAttachments);
@@ -143,15 +156,15 @@ void LoadAutomaton(CCharEntity* PChar)
 
             // If any of this happens then the Automaton failed to load properly and should just reset (Should only occur with older characters or if DB is
             // missing)
-            if (tempEquip.head < AutomatonHead::Harlequin ||
-                tempEquip.head > AutomatonHead::Spiritreaver ||
-                tempEquip.frame < AutomatonFrame::Harlequin ||
-                tempEquip.frame > AutomatonFrame::Stormwaker)
+            if (tempEquip.head < xi::AutomatonHead::Harlequin ||
+                tempEquip.head > xi::AutomatonHead::Spiritreaver ||
+                tempEquip.frame < xi::AutomatonFrame::Harlequin ||
+                tempEquip.frame > xi::AutomatonFrame::Stormwaker)
             {
-                PChar->setAutomatonHead(AutomatonHead::Harlequin);
-                tempEquip.head = AutomatonHead::Harlequin;
-                PChar->setAutomatonFrame(AutomatonFrame::Harlequin);
-                tempEquip.frame = AutomatonFrame::Harlequin;
+                PChar->setAutomatonHead(xi::AutomatonHead::Harlequin);
+                tempEquip.head = xi::AutomatonHead::Harlequin;
+                PChar->setAutomatonFrame(xi::AutomatonFrame::Harlequin);
+                tempEquip.frame = xi::AutomatonFrame::Harlequin;
 
                 for (int i = 0; i < 12; i++)
                 {
@@ -371,7 +384,7 @@ void setAttachment(CCharEntity* PChar, uint8 slotId, uint8 attachment)
     }
 }
 
-void setFrame(CCharEntity* PChar, AutomatonFrame frame)
+void setFrame(CCharEntity* PChar, xi::AutomatonFrame frame)
 {
     uint8 tempElementMax[8];
 
@@ -395,7 +408,7 @@ void setFrame(CCharEntity* PChar, AutomatonFrame frame)
 
     // Check if they actually have the frame
     auto* PFrame = xi::items::lookup<CItemPuppet>(0x2000 + static_cast<uint8>(frame));
-    if (PFrame == nullptr || PFrame->getEquipSlot() != ITEM_PUPPET_FRAME || (frame != AutomatonFrame::Harlequin && !HasAttachment(PChar, PFrame)))
+    if (PFrame == nullptr || PFrame->getEquipSlot() != ITEM_PUPPET_FRAME || (frame != xi::AutomatonFrame::Harlequin && !HasAttachment(PChar, PFrame)))
     {
         return;
     }
@@ -414,7 +427,7 @@ void setFrame(CCharEntity* PChar, AutomatonFrame frame)
     }
 }
 
-void setHead(CCharEntity* PChar, AutomatonHead head)
+void setHead(CCharEntity* PChar, xi::AutomatonHead head)
 {
     uint8 tempElementMax[8];
 
@@ -438,7 +451,7 @@ void setHead(CCharEntity* PChar, AutomatonHead head)
 
     // Check if they actually have the head
     auto* PHead = xi::items::lookup<CItemPuppet>(0x2000 + static_cast<uint8>(head));
-    if (PHead == nullptr || PHead->getEquipSlot() != ITEM_PUPPET_HEAD || (head != AutomatonHead::Harlequin && !HasAttachment(PChar, PHead)))
+    if (PHead == nullptr || PHead->getEquipSlot() != ITEM_PUPPET_HEAD || (head != xi::AutomatonHead::Harlequin && !HasAttachment(PChar, PHead)))
     {
         return;
     }
@@ -551,8 +564,9 @@ void TrySkillUP(CAutomatonEntity* PAutomaton, xi::SkillType SkillID, uint8 lvl)
         const uint16 CurSkill = PChar->RealSkills.skill[static_cast<uint8>(SkillID)];
         uint16       MaxSkill = getSkillCap(PChar, SkillID, std::min(PAutomaton->GetMLevel(), lvl));
 
-        const int16 Diff          = MaxSkill - CurSkill / 10;
-        double      SkillUpChance = Diff / 5.0 + settings::get<double>("map.SKILLUP_CHANCE_MULTIPLIER") * (2.0 - log10(1.0 + CurSkill / 100));
+        const int16  Diff          = MaxSkill - CurSkill / 10;
+        const uint16 skillTier     = CurSkill / 100;
+        double       SkillUpChance = Diff / 5.0 + settings::get<double>("map.SKILLUP_CHANCE_MULTIPLIER") * (2.0 - log10(1.0 + skillTier));
 
         double random = xirand::GetRandomNumber(1.);
 
@@ -616,7 +630,7 @@ void TrySkillUP(CAutomatonEntity* PAutomaton, xi::SkillType SkillID, uint8 lvl)
             }
 
             PChar->RealSkills.skill[static_cast<uint8>(SkillID)] += SkillAmount;
-            PChar->pushPacket<GP_SERV_COMMAND_BATTLE_MESSAGE>(PAutomaton, PAutomaton, static_cast<uint8>(SkillID), SkillAmount, MsgBasic::SkillGain);
+            PChar->pushPacket<GP_SERV_COMMAND_BATTLE_MESSAGE>(PAutomaton, PAutomaton, static_cast<uint8>(SkillID), SkillAmount, xi::MsgBasic::SkillGain);
 
             if ((CurSkill / 10) < (CurSkill + SkillAmount) / 10) // if gone up a level
             {
@@ -634,7 +648,7 @@ void TrySkillUP(CAutomatonEntity* PAutomaton, xi::SkillType SkillID, uint8 lvl)
                 }
 
                 charutils::SendExtendedJobPackets(PChar);
-                PChar->pushPacket<GP_SERV_COMMAND_BATTLE_MESSAGE>(PAutomaton, PAutomaton, static_cast<uint8>(SkillID), (CurSkill + SkillAmount) / 10, MsgBasic::SkillLevelUp);
+                PChar->pushPacket<GP_SERV_COMMAND_BATTLE_MESSAGE>(PAutomaton, PAutomaton, static_cast<uint8>(SkillID), (CurSkill + SkillAmount) / 10, xi::MsgBasic::SkillLevelUp);
             }
             charutils::SaveCharSkills(PChar, static_cast<uint8>(SkillID));
         }
@@ -769,9 +783,9 @@ auto CalculateAutomatonSkills(CCharEntity* PMaster, uint8 mlvl) -> skills_t&
 {
     auto& tempSkills = PMaster->automatonInfo_.automatonSkills;
 
-    tempSkills.automaton_melee  = std::min(puppetutils::getSkillCap(PMaster, xi::SkillType::AutomatonMelee, mlvl), PMaster->GetSkill(xi::SkillType::AutomatonMelee));
-    tempSkills.automaton_ranged = std::min(puppetutils::getSkillCap(PMaster, xi::SkillType::AutomatonRanged, mlvl), PMaster->GetSkill(xi::SkillType::AutomatonRanged));
-    tempSkills.automaton_magic  = std::min(puppetutils::getSkillCap(PMaster, xi::SkillType::AutomatonMagic, mlvl), PMaster->GetSkill(xi::SkillType::AutomatonMagic));
+    tempSkills.automaton_melee  = std::min<uint16>(puppetutils::getSkillCap(PMaster, xi::SkillType::AutomatonMelee, mlvl), PMaster->RealSkills.skill[static_cast<uint8>(xi::SkillType::AutomatonMelee)] / 10);
+    tempSkills.automaton_ranged = std::min<uint16>(puppetutils::getSkillCap(PMaster, xi::SkillType::AutomatonRanged, mlvl), PMaster->RealSkills.skill[static_cast<uint8>(xi::SkillType::AutomatonRanged)] / 10);
+    tempSkills.automaton_magic  = std::min<uint16>(puppetutils::getSkillCap(PMaster, xi::SkillType::AutomatonMagic, mlvl), PMaster->RealSkills.skill[static_cast<uint8>(xi::SkillType::AutomatonMagic)] / 10);
 
     // Set capped flags
     for (int i = 22; i <= 24; ++i)
@@ -782,12 +796,27 @@ auto CalculateAutomatonSkills(CCharEntity* PMaster, uint8 mlvl) -> skills_t&
         }
     }
 
-    const auto meritbonus  = PMaster->PMeritPoints->GetMeritValue(xi::Merit::AutomatonSkills, PMaster);
-    const auto magicBonus  = PMaster->getMod(xi::Mod::AUTO_MAGIC_SKILL);
-    const auto meleeBonus  = PMaster->getMod(xi::Mod::AUTO_MELEE_SKILL);
-    const auto rangedBonus = PMaster->getMod(xi::Mod::AUTO_RANGED_SKILL);
+    auto magicBonus  = PMaster->getMod(xi::Mod::AUTO_MAGIC_SKILL);
+    auto meleeBonus  = PMaster->getMod(xi::Mod::AUTO_MELEE_SKILL);
+    auto rangedBonus = PMaster->getMod(xi::Mod::AUTO_RANGED_SKILL);
 
-    tempSkills.automaton_magic = tempSkills.automaton_magic + magicBonus + meritbonus;
+    // Look up the merits that grants bonuses, apply bonus if applicable
+    if (const auto magicBonusMerit = meritNameSpace::GetSkillMerit(static_cast<xi::SkillType>(xi::SkillType::AutomatonMagic)))
+    {
+        magicBonus += PMaster->PMeritPoints->GetMeritValue(*magicBonusMerit, PMaster);
+    }
+
+    if (const auto meleeBonusMerit = meritNameSpace::GetSkillMerit(static_cast<xi::SkillType>(xi::SkillType::AutomatonMelee)))
+    {
+        meleeBonus += PMaster->PMeritPoints->GetMeritValue(*meleeBonusMerit, PMaster);
+    }
+
+    if (const auto rangedBonusMerit = meritNameSpace::GetSkillMerit(static_cast<xi::SkillType>(xi::SkillType::AutomatonRanged)))
+    {
+        rangedBonus += PMaster->PMeritPoints->GetMeritValue(*rangedBonusMerit, PMaster);
+    }
+
+    tempSkills.automaton_magic = tempSkills.automaton_magic + magicBonus;
 
     // copy magic skills into generic skills
     tempSkills.healing    = tempSkills.automaton_magic;
@@ -796,8 +825,8 @@ auto CalculateAutomatonSkills(CCharEntity* PMaster, uint8 mlvl) -> skills_t&
     tempSkills.elemental  = tempSkills.automaton_magic;
     tempSkills.dark       = tempSkills.automaton_magic;
 
-    tempSkills.automaton_ranged = tempSkills.automaton_ranged + meritbonus + rangedBonus;
-    tempSkills.automaton_melee  = tempSkills.automaton_melee + meritbonus + meleeBonus;
+    tempSkills.automaton_ranged = tempSkills.automaton_ranged + rangedBonus;
+    tempSkills.automaton_melee  = tempSkills.automaton_melee + meleeBonus;
 
     return tempSkills;
 }

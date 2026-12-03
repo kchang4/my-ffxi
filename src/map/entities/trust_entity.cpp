@@ -30,9 +30,9 @@
 #include "ai/states/magic_state.h"
 #include "ai/states/weaponskill_state.h"
 #include "data/enums/mob_mod.h"
+#include "data/enums/msg_basic.h"
 #include "enmity_container.h"
 #include "entities/char_entity.h"
-#include "enums/msg_basic.h"
 #include "lua/luautils.h"
 #include "packets/entity_set_name.h"
 #include "packets/s2c/0x0df_group_attr.h"
@@ -72,7 +72,7 @@ CTrustEntity::~CTrustEntity()
     TracyZoneScoped;
 }
 
-auto CTrustEntity::trustID() -> uint32
+auto CTrustEntity::trustID() const -> uint32
 {
     return trustID_;
 }
@@ -83,7 +83,7 @@ auto CTrustEntity::shieldSize() -> int8
     return shieldSizeMod > 0 ? shieldSizeMod : kTrustDefaultShieldSize;
 }
 
-auto CTrustEntity::released() -> bool
+auto CTrustEntity::released() const -> bool
 {
     return released_;
 }
@@ -100,8 +100,9 @@ auto CTrustEntity::passiveTrust() -> IsPassiveTrust
 
 void CTrustEntity::PostTick()
 {
-    // NOTE: This is purposefully calling CBattleEntity's impl.
-    // TODO: Calling a grand-parent's impl. of an overridden function is bad
+    // CMobEntity::PostTick has no Disappear guard, and its pet sync only fires for a charmed mob. Trusts
+    // send party HP updates instead, and none while despawning.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::PostTick();
     timer::time_point now = timer::now();
     if (loc.zone && updatemask && status != xi::Status::Disappear && now > m_nextUpdateTimer)
@@ -124,6 +125,9 @@ void CTrustEntity::PostTick()
 
 void CTrustEntity::FadeOut()
 {
+    // CMobEntity::FadeOut also clears enmity. Die clears it for a defeated trust, and a released
+    // trust is never reused, since every summon builds a new entity.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBaseEntity::FadeOut();
     loc.zone->UpdateEntityPacket(this, ENTITY_DESPAWN, UPDATE_NONE);
 }
@@ -137,16 +141,17 @@ void CTrustEntity::Die()
     static_cast<CCharEntity*>(PMaster)->RemoveTrust(this);
     m_OwnerID.clean();
 
-    // NOTE: This is purposefully calling CBattleEntity's impl.
-    // TODO: Calling a grand-parent's impl. of an overridden function is bad
+    // CMobEntity::Die runs battlefield and spawn slot deaths, exp, drops and the defeat message, and
+    // starts a 15 s death timer. Trusts give no rewards, and the steps above replace the rest.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::Die();
 }
 
 void CTrustEntity::Spawn()
 {
-    // NOTE: This is purposefully calling CBattleEntity's impl.
-    // TODO: Calling a grand-parent's impl. of an overridden function is bad
-    // we need to skip CMobEntity's spawn because it calculates stats (and our stats are already calculated)
+    // CMobEntity::Spawn rolls a level, recalculates stats from mob data, moves to the spawn point and
+    // starts roaming. A trust's level and stats are set at summon, and it spawns next to its master.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::Spawn();
     luautils::OnMobSpawn(this);
 
@@ -160,7 +165,7 @@ void CTrustEntity::Spawn()
     static_cast<CCharEntity*>(PMaster)->pushPacket<CEntitySetNamePacket>(this);
 }
 
-bool CTrustEntity::ValidTarget(CBattleEntity* PInitiator, uint16 targetFlags)
+auto CTrustEntity::ValidTarget(CBattleEntity* PInitiator, xi::TargetType targetFlags) -> bool
 {
     // Passive GEO trusts like Sakura etc are basically walking indicolures and cant be targeted
     if (passiveTrust_)
@@ -173,7 +178,7 @@ bool CTrustEntity::ValidTarget(CBattleEntity* PInitiator, uint16 targetFlags)
         return true;
     }
 
-    if ((targetFlags & TARGET_PLAYER_PARTY_PIANISSIMO) && PInitiator->allegiance == allegiance && PMaster && PInitiator != this)
+    if ((targetFlags & xi::TargetType::PlayerPartyPianissimo) != xi::TargetType::None && PInitiator->allegiance == allegiance && PMaster && PInitiator != this)
     {
         if (PInitiator->StatusEffectContainer->HasStatusEffect(xi::StatusEffect::Pianissimo))
         {
@@ -181,17 +186,17 @@ bool CTrustEntity::ValidTarget(CBattleEntity* PInitiator, uint16 targetFlags)
         }
     }
 
-    if ((targetFlags & TARGET_PLAYER_PARTY_ENTRUST) && PInitiator->allegiance == allegiance && PMaster && PInitiator != this)
+    if ((targetFlags & xi::TargetType::PlayerPartyEntrust) != xi::TargetType::None && PInitiator->allegiance == allegiance && PMaster && PInitiator != this)
     {
         return true;
     }
 
-    if (targetFlags & TARGET_PLAYER_PARTY && PInitiator->objtype == TYPE_PET && PInitiator->allegiance == allegiance)
+    if ((targetFlags & xi::TargetType::PlayerParty) != xi::TargetType::None && PInitiator->objtype == TYPE_PET && PInitiator->allegiance == allegiance)
     {
         return true;
     }
 
-    if (targetFlags & TARGET_PLAYER_PARTY && PInitiator->allegiance == allegiance && PMaster)
+    if ((targetFlags & xi::TargetType::PlayerParty) != xi::TargetType::None && PInitiator->allegiance == allegiance && PMaster)
     {
         return PInitiator->PParty == PMaster->PParty;
     }
@@ -212,13 +217,14 @@ void CTrustEntity::OnDespawn(CDespawnState& /*unused*/)
 
 void CTrustEntity::OnCastFinished(CMagicState& state, action_t& action)
 {
-    // NOTE: This is purposefully calling CBattleEntity's impl.
-    // TODO: Calling a grand-parent's impl. of an overridden function is bad
+    // CMobEntity::OnCastFinished sets the MagicCool cooldown and taps the deaggro timer. CTrustController
+    // replaces the mob ticks that read both, and trusts gate spells on the recast below instead.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::OnCastFinished(state, action);
 
     auto* PSpell = state.GetSpell();
 
-    PRecastContainer->Add(RECAST_MAGIC, static_cast<Recast>(PSpell->getID()), action.recast);
+    PRecastContainer->Add(xi::RecastType::Magic, static_cast<xi::Recast>(PSpell->getID()), action.recast);
 }
 
 void CTrustEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
@@ -228,8 +234,9 @@ void CTrustEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
 
 void CTrustEntity::OnWeaponSkillFinished(CWeaponSkillState& state, action_t& action)
 {
-    // NOTE: This is purposefully calling CBattleEntity's impl.
-    // TODO: Calling a grand-parent's impl. of an overridden function is bad
+    // CMobEntity::OnWeaponSkillFinished only taps the deaggro timer. CTrustController replaces the mob
+    // ticks that read it.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::OnWeaponSkillFinished(state, action);
 
     auto* PWeaponSkill  = state.GetSkill();
@@ -247,14 +254,14 @@ void CTrustEntity::OnWeaponSkillFinished(CWeaponSkillState& state, action_t& act
         PAI->TargetFind->reset();
         if (PWeaponSkill->isAoE())
         {
-            PAI->TargetFind->findWithinArea(PBattleTarget, AOE_RADIUS::TARGET, PWeaponSkill->getRadius(), FINDFLAGS_NONE, TARGET_NONE);
+            PAI->TargetFind->findWithinArea(PBattleTarget, AOE_RADIUS::TARGET, PWeaponSkill->getRadius(), FINDFLAGS_NONE, xi::TargetType::None);
         }
         else
         {
-            PAI->TargetFind->findSingleTarget(PBattleTarget, FINDFLAGS_NONE, TARGET_NONE);
+            PAI->TargetFind->findSingleTarget(PBattleTarget, FINDFLAGS_NONE, xi::TargetType::None);
         }
 
-        if (PAI->TargetFind->m_targets.size() == 0)
+        if (PAI->TargetFind->m_targets.empty())
         {
             // There used to be an assumed interrupt handler
             // Add a test and capture before reintroducing.
@@ -285,7 +292,7 @@ void CTrustEntity::OnWeaponSkillFinished(CWeaponSkillState& state, action_t& act
             }
             else // Self-targetting WS restoring MP
             {
-                actionResult.messageID  = primary ? MsgBasic::UsesSkillRecoversMP : MsgBasic::TargetRecoversMP;
+                actionResult.messageID  = primary ? xi::MsgBasic::SkillRecoversMp : xi::MsgBasic::TargetRecoversMp;
                 actionResult.resolution = ActionResolution::Hit;
                 damage                  = std::max(damage, 0);
                 actionResult.param      = addMP(damage);
@@ -321,7 +328,7 @@ void CTrustEntity::OnWeaponSkillFinished(CWeaponSkillState& state, action_t& act
     this->processActionEffectFlags(action);
 }
 
-bool CTrustEntity::GetUntargetable() const
+auto CTrustEntity::GetUntargetable() const -> bool
 {
     // Passive GEO trusts like Sakura etc are basically walking indicolures and cant be targeted
     if (passiveTrust_)

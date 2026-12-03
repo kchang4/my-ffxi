@@ -22,7 +22,9 @@
 #pragma once
 
 #include "common/cbasetypes.h"
+#include "common/macros.h"
 #include "common/mmo.h"
+#include "common/scheduler/scheduler.h"
 #include "common/timer.h"
 #include "entities/entity_id.h"
 #include "los_cache.h"
@@ -53,50 +55,6 @@ enum ENTITYTYPE : uint8
 };
 
 DECLARE_FORMAT_AS_UNDERLYING(ENTITYTYPE);
-
-enum MOUNTTYPE : uint8
-{
-    MOUNT_CHOCOBO        = 0,
-    MOUNT_QUEST_RAPTOR   = 1,
-    MOUNT_RAPTOR         = 2,
-    MOUNT_TIGER          = 3,
-    MOUNT_CRAB           = 4,
-    MOUNT_RED_CRAB       = 5,
-    MOUNT_BOMB           = 6,
-    MOUNT_RAM            = 7,
-    MOUNT_MORBOL         = 8,
-    MOUNT_CRAWLER        = 9,
-    MOUNT_FENRIR         = 10,
-    MOUNT_BEETLE         = 11,
-    MOUNT_MOOGLE         = 12,
-    MOUNT_MAGIC_POT      = 13,
-    MOUNT_TULFAIRE       = 14,
-    MOUNT_WARMACHINE     = 15,
-    MOUNT_XZOMIT         = 16,
-    MOUNT_HIPPOGRYPH     = 17,
-    MOUNT_SPECTRAL_CHAIR = 18,
-    MOUNT_SPHEROID       = 19,
-    MOUNT_OMEGA          = 20,
-    MOUNT_COEURL         = 21,
-    MOUNT_GOOBBUE        = 22,
-    MOUNT_RAAZ           = 23,
-    MOUNT_LEVITUS        = 24,
-    MOUNT_ADAMANTOISE    = 25,
-    MOUNT_DHAMEL         = 26,
-    MOUNT_DOLL           = 27,
-    MOUNT_GOLDEN_BOMB    = 28,
-    MOUNT_BUFFALO        = 29,
-    MOUNT_WIVRE          = 30,
-    MOUNT_RED_RAPTOR     = 31,
-    MOUNT_IRON_GIANT     = 32,
-    MOUNT_BYAKKO         = 33,
-    MOUNT_NOBLE_CHOCOBO  = 34, // NOTE: This uses Chocobo animation, and CustomProperties[1] set to 1
-    MOUNT_IXION          = 35,
-    MOUNT_PHUABO         = 36,
-    MOUNT_CRACKLAW       = 37,
-    //
-    MOUNT_MAX = 38,
-};
 
 enum UPDATETYPE : uint8
 {
@@ -147,36 +105,38 @@ public:
     CBaseEntity();
     virtual ~CBaseEntity();
 
+    DISALLOW_COPY_AND_MOVE(CBaseEntity);
+
     virtual void Spawn();
     virtual void FadeOut();
 
-    virtual const std::string& getName() const; // Internal name of entity
-    virtual const std::string& getPacketName(); // Name of entity sent to the client
+    virtual auto getName() const -> const std::string&; // Internal name of entity
+    virtual auto getPacketName() -> const std::string&; // Name of entity sent to the client
 
-    auto          getZone() const -> xi::ZoneId; // Current zone
-    float         GetXPos() const;               // Position of co-ordinate X
-    float         GetYPos() const;               // Position of co-ordinate Y
-    float         GetZPos() const;               // Position of co-ordinate Z
-    uint8         GetRotPos() const;
-    uint8         GetSpeed() const;
-    virtual uint8 UpdateSpeed(bool run = false);
+    auto         getZone() const -> xi::ZoneId; // Current zone
+    auto         GetXPos() const -> float;      // Position of co-ordinate X
+    auto         GetYPos() const -> float;      // Position of co-ordinate Y
+    auto         GetZPos() const -> float;      // Position of co-ordinate Z
+    auto         GetRotPos() const -> uint8;
+    auto         GetSpeed() const -> uint8;
+    virtual auto UpdateSpeed(bool run = false) -> uint8;
 
-    void         HideName(bool hide);     // hide / show name
-    void         GhostPhase(bool ghost);  // makes mob semi transparent
-    bool         IsNameHidden() const;    // checks if name is hidden
-    virtual bool GetUntargetable() const; // checks if entity is untargetable
-    virtual bool isWideScannable();       // checks if the entity should show up on wide scan
+    void         HideName(bool hide);             // hide / show name
+    void         GhostPhase(bool ghost);          // makes mob semi transparent
+    auto         IsNameHidden() const -> bool;    // checks if name is hidden
+    virtual auto GetUntargetable() const -> bool; // checks if entity is untargetable
+    virtual auto isWideScannable() -> bool;       // checks if the entity should show up on wide scan
 
-    bool CanSeeTarget(CBaseEntity* target);
-    bool CanSeeTarget(const position_t& targetPoint);
+    auto CanSeeTarget(CBaseEntity* target) -> bool;
+    auto CanSeeTarget(const position_t& targetPoint) -> bool;
 
-    CBaseEntity* GetEntity(uint16 targid, uint8 filter = -1) const;
-    void         SendZoneUpdate();
+    auto GetEntity(uint16 targid, uint8 filter = -1) const -> CBaseEntity*;
+    void SendZoneUpdate();
 
-    void   ResetLocalVars();
-    uint32 GetLocalVar(const std::string& var) const;
-    void   SetLocalVar(const std::string& var, uint32 val);
-    auto   GetLocalVars() -> std::map<std::string, uint32>&;
+    void ResetLocalVars();
+    auto GetLocalVar(const std::string& var) const -> uint32;
+    void SetLocalVar(const std::string& var, uint32 val);
+    auto GetLocalVars() -> std::map<std::string, uint32>&;
 
     // pre-tick update
     virtual auto Tick(timer::time_point) -> Task<void> = 0;
@@ -184,12 +144,12 @@ public:
     // post-tick update
     virtual void PostTick() = 0;
 
-    void   SetModelId(uint16 modelId); // Set new modelid
-    uint16 GetModelId() const;         // Get the modelid
+    void SetModelId(uint16 modelId);   // Set new modelid
+    auto GetModelId() const -> uint16; // Get the modelid
 
     virtual void HandleErrorMessage(std::unique_ptr<CBasicPacket>&) {};
 
-    bool IsDynamicEntity() const;
+    auto IsDynamicEntity() const -> bool;
 
     auto           serial() const -> uint64;
     auto           entityId() const -> EntityId;

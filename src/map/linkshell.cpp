@@ -51,12 +51,12 @@ CLinkshell::CLinkshell(uint32 id)
 {
 }
 
-uint32 CLinkshell::getID() const
+auto CLinkshell::getID() const -> uint32
 {
     return m_id;
 }
 
-uint16 CLinkshell::getColor() const
+auto CLinkshell::getColor() const -> uint16
 {
     return m_color;
 }
@@ -77,7 +77,7 @@ void CLinkshell::setPostRights(const GP_CLI_COMMAND_SET_LSMSG_WRITELEVEL writeLe
     db::preparedStmt("UPDATE linkshells SET postrights = ? WHERE linkshellid = ?", m_postRights, m_id);
 }
 
-const std::string& CLinkshell::getName()
+auto CLinkshell::getName() -> const std::string&
 {
     return m_name;
 }
@@ -97,7 +97,7 @@ void CLinkshell::setMessage(const std::string& message, const std::string& poste
         return;
     }
 
-    if (message.size() != 0)
+    if (!message.empty())
     {
         message::send(ipc::LinkshellSetMessage{
             .linkshellId   = m_id,
@@ -138,7 +138,7 @@ void CLinkshell::AddMember(CCharEntity* PChar, int8 type, uint8 lsNum)
 }
 
 // delete a character to the list of online members
-bool CLinkshell::DelMember(CCharEntity* PChar)
+auto CLinkshell::DelMember(CCharEntity* PChar) -> bool
 {
     for (uint32 i = 0; i < members.size(); ++i)
     {
@@ -209,8 +209,8 @@ void CLinkshell::ChangeMemberRank(const std::string& MemberName, const uint8 req
                     newShellItem->setQuantity(1);
                     std::memcpy(newShellItem->m_extra, PItemLinkshell->m_extra, 24);
                     newShellItem->SetLSType(newId == ITEMID::PEARLSACK ? LSTYPE_PEARLSACK : LSTYPE_LINKPEARL);
-                    uint8 LocationID = PItemLinkshell->getLocationID();
-                    uint8 SlotID     = PItemLinkshell->getSlotID();
+                    const auto LocationID = static_cast<xi::Container>(PItemLinkshell->getLocationID());
+                    uint8      SlotID     = PItemLinkshell->getSlotID();
 
                     PMember->clearEquip(slot);
                     PMember->getStorage(LocationID)->RemoveItem(SlotID);
@@ -241,7 +241,7 @@ void CLinkshell::ChangeMemberRank(const std::string& MemberName, const uint8 req
 
                     PMember->pushPacket<GP_SERV_COMMAND_ITEM_LIST>(PItemLinkshell, ItemLockFlg::Normal);
                     PMember->pushPacket<GP_SERV_COMMAND_GROUP_COMLINK>(PMember, lsID);
-                    PMember->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<CONTAINER_ID>(LocationID), SlotID);
+                    PMember->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, LocationID, SlotID);
                 }
 
                 charutils::SaveCharStats(PMember);
@@ -291,9 +291,9 @@ void CLinkshell::RemoveMemberByName(const std::string& MemberName, uint8 request
                 PMember->pushPacket<GP_SERV_COMMAND_GROUP_COMLINK>(PMember, lsNum);
             }
 
-            for (uint8 LocationID = 0; LocationID < CONTAINER_ID::MAX_CONTAINER_ID; ++LocationID)
+            for (uint8 LocationID = 0; LocationID < MAX_CONTAINER_ID; ++LocationID)
             {
-                auto* PContainer = PMember->getStorage(LocationID);
+                auto* PContainer = PMember->getStorage(static_cast<xi::Container>(LocationID));
                 PContainer->ForEachItem(
                     [&](CItem* PItem)
                     {
@@ -315,7 +315,7 @@ void CLinkshell::RemoveMemberByName(const std::string& MemberName, uint8 request
                                              LocationID,
                                              newPItemLinkshell->getSlotID());
 
-                            PMember->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(newPItemLinkshell, static_cast<CONTAINER_ID>(LocationID), newPItemLinkshell->getSlotID());
+                            PMember->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(newPItemLinkshell, static_cast<xi::Container>(LocationID), newPItemLinkshell->getSlotID());
                         }
                     });
             }
@@ -398,7 +398,12 @@ void CLinkshell::PushLinkshellMessage(CCharEntity* PChar, LinkshellSlot slot)
 namespace linkshell
 {
 
+namespace
+{
+
 std::map<uint32, std::unique_ptr<CLinkshell>> LinkshellList;
+
+} // namespace
 
 auto LoadLinkshell(uint32 id) -> CLinkshell*
 {
@@ -435,7 +440,7 @@ void UnloadLinkshell(uint32 id)
 }
 
 // add character to online linkshell list, used to send messages
-bool AddOnlineMember(CCharEntity* PChar, CItemLinkshell* PItemLinkshell, uint8 lsNum)
+auto AddOnlineMember(CCharEntity* PChar, CItemLinkshell* PItemLinkshell, uint8 lsNum) -> bool
 {
     if (PChar == nullptr)
     {
@@ -463,7 +468,7 @@ bool AddOnlineMember(CCharEntity* PChar, CItemLinkshell* PItemLinkshell, uint8 l
 }
 
 // remove online member so we don't try to send messages to them
-bool DelOnlineMember(CCharEntity* PChar, CItemLinkshell* PItemLinkshell)
+auto DelOnlineMember(CCharEntity* PChar, CItemLinkshell* PItemLinkshell) -> bool
 {
     if (PChar == nullptr)
     {
@@ -489,13 +494,23 @@ bool DelOnlineMember(CCharEntity* PChar, CItemLinkshell* PItemLinkshell)
     return false;
 }
 
-bool IsValidLinkshellName(const std::string& name)
+namespace
 {
+
+auto IsValidLinkshellName(const std::string& name) -> bool
+{
+    if (name.empty())
+    {
+        return false;
+    }
+
     const auto rset = db::preparedStmt("SELECT linkshellid FROM linkshells WHERE name = ? AND broken != 1", name);
-    return !rset || rset->rowsCount() == 0;
+    return rset && rset->rowsCount() == 0;
 }
 
-uint32 RegisterNewLinkshell(const std::string& name, uint16 color)
+} // namespace
+
+auto RegisterNewLinkshell(const std::string& name, uint16 color) -> uint32
 {
     if (IsValidLinkshellName(name))
     {
@@ -518,7 +533,7 @@ uint32 RegisterNewLinkshell(const std::string& name, uint16 color)
     return 0;
 }
 
-CLinkshell* GetLinkshell(uint32 id)
+auto GetLinkshell(uint32 id) -> CLinkshell*
 {
     if (auto PLinkshell = LinkshellList.find(id); PLinkshell != LinkshellList.end())
     {

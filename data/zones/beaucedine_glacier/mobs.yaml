@@ -283,7 +283,8 @@ templates:
       behaviors:
         aggressive: true
       mob_mods:
-        sight_range: 4
+        base_damage_multiplier: 150
+        sight_range:              4
       spawn:
         respawn: 300
       stats:
@@ -1306,6 +1307,8 @@ templates:
         aggressive: true
       spawn:
         type: [scripted]
+      mob_mods:
+        base_damage_multiplier: 150
 
   Living_Statue:
     id:            2424
@@ -1338,6 +1341,7 @@ templates:
     species:       vampyr
     type:          [notorious]
     skill_list_id: 1155
+    title:         ruthven_entomber
     attributes:
       combat:
         skill: scythe
@@ -1804,7 +1808,8 @@ templates:
       behaviors:
         aggressive: true
       mob_mods:
-        sight_range: 4
+        base_damage_multiplier: 150
+        sight_range:              4
       spawn:
         respawn: 300
     loot:
@@ -1877,6 +1882,7 @@ templates:
     type:          [notorious]
     spell_list_id: 454
     skill_list_id: 470
+    title:         yilbegan_hideflayer
     attributes:
       combat:
         skill: scythe

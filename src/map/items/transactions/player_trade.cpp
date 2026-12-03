@@ -25,8 +25,8 @@
 #include "common/logging.h"
 #include "common/settings.h"
 
+#include "data/enums/item_flag.h"
 #include "entities/char_entity.h"
-#include "enums/item_flag.h"
 #include "enums/item_lockflg.h"
 #include "enums/msg_std.h"
 #include "item_container.h"
@@ -72,7 +72,7 @@ const auto auditTrade = [](CCharEntity* PChar, const CCharEntity* PTarget, const
          receiver_name = PTarget->getName(),
          date          = earth_time::timestamp()]()
         {
-            const auto query = "INSERT INTO audit_trade(itemid, quantity, sender, sender_name, receiver, receiver_name, date) VALUES (?, ?, ?, ?, ?, ?, ?)";
+            constexpr auto query = db::Query("INSERT INTO audit_trade(itemid, quantity, sender, sender_name, receiver, receiver_name, date) VALUES (?, ?, ?, ?, ?, ?, ?)");
             if (!db::preparedStmt(query, itemId, quantity, sender, sender_name, receiver, receiver_name, date))
             {
                 ShowErrorFmt("Failed to log trade transaction (item: {}, quantity: {}, sender: {}, receiver: {}, date: {})", itemId, quantity, sender, receiver, date);
@@ -262,12 +262,12 @@ auto PlayerTradeTransaction::setSlot(CCharEntity* who, const uint8 transactionSl
         return nullptr;
     }
 
-    auto* item = who->getStorage(LOC_INVENTORY)->GetItem(inventorySlot);
+    auto* item = who->getStorage(xi::Container::Inventory)->GetItem(inventorySlot);
 
     const bool wrongItem     = !item || item->getID() != expectedItemId;
-    const bool exclusiveItem = item && item->hasFlag(ItemFlag::Exclusive);
+    const bool exclusiveItem = item && item->hasFlag(xi::ItemFlag::Exclusive);
     const bool qtyExceeds    = item && qty > item->getQuantity();
-    const bool rareOnPartner = item && item->hasFlag(ItemFlag::Rare) && charutils::HasItem(other, item->getID());
+    const bool rareOnPartner = item && item->hasFlag(xi::ItemFlag::Rare) && charutils::HasItem(other, item->getID());
 
     const auto staged = (wrongItem || exclusiveItem || qtyExceeds || rareOnPartner) ? ItemId{} : this->claim(who, item);
 
@@ -396,7 +396,7 @@ auto PlayerTradeTransaction::canReceive(const Side& sender, CCharEntity* receive
         return true;
     }
 
-    if (receiver->getStorage(LOC_INVENTORY)->GetFreeSlotsCount() < slotsNeeded)
+    if (receiver->getStorage(xi::Container::Inventory)->GetFreeSlotsCount() < slotsNeeded)
     {
         return false;
     }
@@ -404,7 +404,7 @@ auto PlayerTradeTransaction::canReceive(const Side& sender, CCharEntity* receive
     // Existing gil plus the offer has to fit in one stack
     if (gilOffered > 0)
     {
-        const auto* receiverGil   = receiver->getStorage(LOC_INVENTORY)->GetItem(0);
+        const auto* receiverGil   = receiver->getStorage(xi::Container::Inventory)->GetItem(0);
         const bool  noReceiverGil = !receiverGil;
         const bool  wouldOverflow = !noReceiverGil &&
                                     static_cast<uint64>(receiverGil->getQuantity()) + gilOffered > receiverGil->getStackSize();
@@ -420,7 +420,7 @@ auto PlayerTradeTransaction::canReceive(const Side& sender, CCharEntity* receive
                                 {
                                     const CItem* PStaged = slot.staged.resolve();
 
-                                    return PStaged && PStaged->hasFlag(ItemFlag::Rare) && charutils::HasItem(receiver, PStaged->getID());
+                                    return PStaged && PStaged->hasFlag(xi::ItemFlag::Rare) && charutils::HasItem(receiver, PStaged->getID());
                                 });
 }
 
@@ -464,7 +464,7 @@ auto PlayerTradeTransaction::doCommit() -> bool
 
             clone->setQuantity(slot.qty);
 
-            if (!this->give(receiver, LOC_INVENTORY, std::move(clone)))
+            if (!this->give(receiver, xi::Container::Inventory, std::move(clone)))
             {
                 return false;
             }
@@ -483,7 +483,7 @@ auto PlayerTradeTransaction::doCommit() -> bool
             }
 
             auto* PSender = charOf(sender);
-            if (!PSender || !slot.staged.resolve() || !this->take(PSender, LOC_INVENTORY, slot.staged.slot, slot.qty))
+            if (!PSender || !slot.staged.resolve() || !this->take(PSender, xi::Container::Inventory, slot.staged.slot, slot.qty))
             {
                 ShowErrorFmt("PlayerTradeTransaction::doCommit: {} kept item {} after it was handed over", PSender ? PSender->getName() : "?", slot.staged.itemId);
                 return false;

@@ -24,11 +24,11 @@
 #include "action/action.h"
 #include "action/interrupts.h"
 #include "ai/ai_container.h"
+#include "data/enums/msg_basic.h"
 #include "enmity_container.h"
 #include "entities/char_entity.h"
 #include "entities/pet_entity.h"
 #include "enums/four_cc.h"
-#include "enums/msg_basic.h"
 #include "packets/s2c/0x028_battle2.h"
 #include "petskill.h"
 #include "status_effect_container.h"
@@ -88,7 +88,7 @@ auto CPetSkillState::init() -> StateErrorOr<void>
                     .results = {
                         {
                             .param     = m_PSkill->getMobSkillID() > 0 ? m_PSkill->getMobSkillID() : m_PSkill->getID(),
-                            .messageID = m_PSkill->getMobSkillID() > 0 ? MsgBasic::ReadiesWeaponskill : MsgBasic::ReadiesSkill,
+                            .messageID = m_PSkill->getMobSkillID() > 0 ? xi::MsgBasic::ReadiesWs : xi::MsgBasic::ReadiesSkill2,
                         },
                     },
                 },
@@ -128,6 +128,15 @@ auto CPetSkillState::Update(const timer::time_point tick) -> bool
 {
     // Reset the state for the current skill attempt
     m_skillSuccess = false;
+
+    // Rotate towards target during ability // TODO : add force param to turnTowardsTarget on certain TP moves like Petro Eyes
+    if (m_castTime > 0s && tick < GetEntryTime() + m_castTime)
+    {
+        if (CBaseEntity* PTarget = target().resolve())
+        {
+            battleutils::turnTowardsTarget(m_PEntity, PTarget);
+        }
+    }
 
     if (m_PEntity && m_PEntity->isAlive() && (tick > GetEntryTime() + m_castTime && !IsCompleted()))
     {
@@ -211,9 +220,9 @@ void CPetSkillState::Cleanup(timer::time_point tick)
     // Not interrupted.
     else
     {
-        if (m_PEntity->isAlive() && m_PSkill->getFinalAnimationSub().has_value())
+        if (const auto finalAnimationSub = m_PSkill->getFinalAnimationSub(); m_PEntity->isAlive() && finalAnimationSub.has_value())
         {
-            m_PEntity->animationsub = m_PSkill->getFinalAnimationSub().value();
+            m_PEntity->animationsub = *finalAnimationSub;
             m_PEntity->updatemask |= UPDATE_COMBAT;
         }
 

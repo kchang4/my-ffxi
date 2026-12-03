@@ -78,11 +78,13 @@ void GP_CLI_COMMAND_MYROOM_JOB::process(MapSession* PSession, CCharEntity* PChar
 
     const bool changingMainJob = this->MainJobIndex > 0x00;
 
+    // Always save gear
+    charutils::SaveJobChangeGear(PChar);
+
     if (changingMainJob)
     {
         PChar->resetPetZoningInfo();
 
-        charutils::SaveJobChangeGear(PChar);
         charutils::RemoveAllEquipment(PChar);
         PChar->SetMJob(this->MainJobIndex);
 
@@ -120,17 +122,6 @@ void GP_CLI_COMMAND_MYROOM_JOB::process(MapSession* PSession, CCharEntity* PChar
         PChar->SetSLevel(PChar->jobs.job[static_cast<uint8>(PChar->GetSJob())]);
 
         puppetutils::LoadAutomaton(PChar);
-
-        xi::DamageType subType = xi::DamageType::None;
-        if (auto* weapon = dynamic_cast<CItemWeapon*>(PChar->m_Weapons[SLOT_SUB]))
-        {
-            subType = weapon->getDmgType();
-        }
-
-        if (subType > xi::DamageType::None && subType < xi::DamageType::HandToHand)
-        {
-            charutils::UnequipItem(PChar, SLOT_SUB);
-        }
     }
 
     // Refresh blue magic for the resulting jobs.
@@ -155,10 +146,26 @@ void GP_CLI_COMMAND_MYROOM_JOB::process(MapSession* PSession, CCharEntity* PChar
     charutils::BuildingCharSkillsTable(PChar);
     charutils::CalculateStats(PChar);
     charutils::BuildingCharTraitsTable(PChar);
+
+    // Remove an off-hand weapon left without Dual Wield
+    if (changingSubJob && !subJobMatchesMain)
+    {
+        const auto* PSubWeapon = dynamic_cast<CItemWeapon*>(PChar->getEquip(SLOT_SUB));
+        if (PSubWeapon && PSubWeapon->getSkillType() != xi::SkillType::None && !PChar->hasTrait(xi::Trait::DualWield))
+        {
+            charutils::UnequipItem(PChar, SLOT_SUB);
+            luautils::CheckForGearSet(PChar);
+        }
+    }
+
     PChar->PRecastContainer->ChangeJob();
     charutils::BuildingCharAbilityTable(PChar);
     charutils::BuildingCharWeaponSkills(PChar);
-    charutils::LoadJobChangeGear(PChar);
+
+    if (changingMainJob)
+    {
+        charutils::LoadJobChangeGear(PChar);
+    }
 
     // If the player has a teleport effect and they change jobs, cancel the teleport/warps you
     // Retail does cancel your teleport/warp if you change subs if someone else ports/warps

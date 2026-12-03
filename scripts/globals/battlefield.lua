@@ -127,8 +127,8 @@ xi.battlefield.id =
     KINDERGARTEN_CAP                           = 18,
     LAST_ORC_SHUNNED_HERO                      = 19,
     BEYOND_INFINITY_HORLAIS_PEAK               = 20,  -- Converted
-    AMAN_TROVE_MARS_HORLAIS_PEAK               = 24,  -- Incomplete
-    AMAN_TROVE_VENUS_HORLAIS_PEAK              = 25,  -- Incomplete
+    AMAN_TROVE_MARS_HORLAIS_PEAK               = 24,  -- Converted
+    AMAN_TROVE_VENUS_HORLAIS_PEAK              = 25,  -- Converted
     SAVE_THE_CHILDREN                          = 32,  -- Converted
     HOLY_CREST                                 = 33,  -- Converted
     WINGS_OF_FURY                              = 34,  -- Converted
@@ -157,6 +157,8 @@ xi.battlefield.id =
     PALBOROUGH_PROJECT                         = 83,
     SHELL_SHOCKED                              = 84,
     BEYOND_INFINITY_WAUGHROON_SHRINE           = 85,  -- Converted
+    AMAN_TROVE_MARS_WAUGHROON_SHRINE           = 89,  -- Converted
+    AMAN_TROVE_VENUS_WAUGHROON_SHRINE          = 90,  -- Converted
     RANK_2_MISSION                             = 96,  -- Converted
     STEAMED_SPROUTS                            = 97,  -- Converted
     DIVINE_PUNISHERS                           = 98,  -- Converted
@@ -178,6 +180,8 @@ xi.battlefield.id =
     V_FORMATION                                = 114,
     AVIAN_APOSTATES                            = 115,
     BEYOND_INFINITY_BALGAS_DAIS                = 116, -- Converted
+    AMAN_TROVE_MARS_BALGAS_DAIS                = 120, -- Converted
+    AMAN_TROVE_VENUS_BALGAS_DAIS               = 121, -- Converted
     TEMPLE_OF_UGGALEPIH                        = 128, -- Converted
     JUNGLE_BOOGYMEN                            = 129, -- Converted
     AMPHIBIAN_ASSAULT                          = 130, -- Converted
@@ -923,20 +927,15 @@ function Battlefield:onEntryEventUpdate(player, csid, option, npc)
 end
 
 function Battlefield.redirectEventCall(eventName, player, csid, option)
-    local battlefieldID = 0
-    local battlefield   = player:getBattlefield()
+    local battlefield = player:getBattlefield()
 
-    if battlefield then
-        battlefieldID = battlefield:getID()
-    else
-        battlefieldID = player:getLocalVar('battlefieldID')
-    end
-
-    if battlefieldID == 0 then
+    -- battlefield ids start at 0
+    if not battlefield and player:getLocalVar('hasBattlefieldID') == 0 then
         return
     end
 
-    local content = xi.battlefield.contents[battlefieldID]
+    local battlefieldID = battlefield and battlefield:getID() or player:getLocalVar('battlefieldID')
+    local content       = xi.battlefield.contents[battlefieldID]
     content[eventName](content, player, csid, option)
 end
 
@@ -1093,6 +1092,7 @@ end
 ---@diagnostic disable-next-line: duplicate-set-field
 function Battlefield:onBattlefieldEnter(player, battlefield)
     player:setLocalVar('battlefieldID', battlefield:getID())
+    player:setLocalVar('hasBattlefieldID', 1)
 
     local initiatorId, _ = battlefield:getInitiator()
 

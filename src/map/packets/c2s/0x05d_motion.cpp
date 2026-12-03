@@ -21,8 +21,8 @@
 
 #include "0x05d_motion.h"
 
+#include "data/enums/msg_basic.h"
 #include "entities/char_entity.h"
-#include "enums/msg_basic.h"
 #include "items.h"
 #include "items/item_equipment.h"
 #include "lua/luautils.h"
@@ -48,20 +48,20 @@ auto GP_CLI_COMMAND_MOTION::validate(MapSession* PSession, const CCharEntity* PC
 {
     return PacketValidator(PChar)
         .blockedBy({ BlockedState::InEvent })
-        .oneOf<EmoteMode>(this->Mode)
-        .range("Number", this->Number, Emote::Point, Emote::Aim);
+        .oneOf<xi::EmoteMode>(this->Mode)
+        .range("Number", this->Number, xi::Emote::Point, xi::Emote::Aim);
 }
 
 void GP_CLI_COMMAND_MOTION::process(MapSession* PSession, CCharEntity* PChar) const
 {
     if (jailutils::InPrison(PChar))
     {
-        PChar->pushPacket<GP_SERV_COMMAND_BATTLE_MESSAGE>(PChar, PChar, 0, 0, MsgBasic::CannotUseInArea);
+        PChar->pushPacket<GP_SERV_COMMAND_BATTLE_MESSAGE>(PChar, PChar, 0, 0, xi::MsgBasic::CantBeUsedInArea);
         return;
     }
 
     // Attempting to use bell emote without a bell.
-    if (static_cast<Emote>(this->Number) == Emote::Bell)
+    if (static_cast<xi::Emote>(this->Number) == xi::Emote::Bell)
     {
         // This is the actual observed behavior. Even with a different weapon type equipped,
         // having a bell in the lockstyle is sufficient. On the other hand, if any other
@@ -90,7 +90,7 @@ void GP_CLI_COMMAND_MOTION::process(MapSession* PSession, CCharEntity* PChar) co
         }
     }
     // Attempting to use locked job emote.
-    else if (static_cast<Emote>(this->Number) == Emote::Job && this->Param)
+    else if (static_cast<xi::Emote>(this->Number) == xi::Emote::Job && this->Param)
     {
         const uint8 jobIndex = this->Param - 0x1E;
 
@@ -100,7 +100,7 @@ void GP_CLI_COMMAND_MOTION::process(MapSession* PSession, CCharEntity* PChar) co
         }
     }
 
-    PChar->loc.zone->PushPacket(PChar, CHAR_INRANGE_SELF, std::make_unique<GP_SERV_COMMAND_MOTIONMES>(PChar, this->UniqueNo, this->ActIndex, static_cast<Emote>(this->Number), static_cast<EmoteMode>(this->Mode), this->Param));
+    PChar->loc.zone->PushPacket(PChar, CHAR_INRANGE_SELF, std::make_unique<GP_SERV_COMMAND_MOTIONMES>(PChar, this->UniqueNo, this->ActIndex, static_cast<xi::Emote>(this->Number), static_cast<xi::EmoteMode>(this->Mode), this->Param));
 
-    luautils::OnPlayerEmote(PChar, static_cast<Emote>(this->Number));
+    luautils::OnPlayerEmote(PChar, static_cast<xi::Emote>(this->Number));
 }

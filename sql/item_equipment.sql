@@ -8595,6 +8595,7 @@ INSERT INTO `item_equipment` VALUES (18885,'vejovis_wand_+1',97,0,1622044,225,0,
 INSERT INTO `item_equipment` VALUES (18886,'dhyana_rod',99,0,1589260,595,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (18887,'dukkha',99,0,1589260,595,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (18888,'ankylosis_wand',99,0,1622044,599,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (18889,'momiji_uchiwa',1,0,4194303,0,0,0,3,0,0,0);  -- TODO: MId
 INSERT INTO `item_equipment` VALUES (18891,'hannibals_sword',85,0,2130113,285,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (18892,'corbenic_sword',85,0,32848,269,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (18893,'magnus_sword',82,0,32848,273,0,0,3,0,0,0);
@@ -9020,8 +9021,8 @@ INSERT INTO `item_equipment` VALUES (19316,'fetter_lance',81,0,8192,209,0,0,1,0,
 INSERT INTO `item_equipment` VALUES (19317,'borian_spear',87,0,10305,204,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (19318,'borian_spear_+1',87,0,10305,204,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (19319,'mmm_fishing_rod',1,0,4194303,1,0,0,4,0,0,0);
-INSERT INTO `item_equipment` VALUES (19320,'lu_sh._f._rod_+1',1,0,4194303,32782,0,0,4,0,0,0);
-INSERT INTO `item_equipment` VALUES (19321,'ebisu_f._rod_+1',1,0,4194303,32783,0,0,4,0,0,0);
+INSERT INTO `item_equipment` VALUES (19320,'lu_sh._f._rod_+1',1,0,4194303,14,0,0,4,0,0,0);
+INSERT INTO `item_equipment` VALUES (19321,'ebisu_f._rod_+1',1,0,4194303,15,0,0,4,0,0,0);
 INSERT INTO `item_equipment` VALUES (19323,'mmm_minnow',1,0,4194303,0,0,0,8,0,0,0);
 INSERT INTO `item_equipment` VALUES (19324,'dried_squid',1,0,4194303,0,0,0,8,0,0,0);
 INSERT INTO `item_equipment` VALUES (19325,'judge_fly',1,0,4194303,0,0,0,8,0,0,0);
@@ -9760,7 +9761,7 @@ INSERT INTO `item_equipment` VALUES (20600,'nibiru_knife',99,119,262688,732,0,0,
 INSERT INTO `item_equipment` VALUES (20601,'blurred_knife',99,119,333617,459,0,0,3,0,0,2);
 INSERT INTO `item_equipment` VALUES (20602,'blurred_knife_+1',99,119,333617,459,0,0,3,0,0,2);
 INSERT INTO `item_equipment` VALUES (20603,'ternion_dagger',99,119,1867769,168,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (20604,'ternion_dagger_+1',99,119,1867769,168,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (20604,'ternion_dagger_+1',99,119,1867769,179,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (20605,'odium',99,119,333617,731,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (20606,'anathema_harpe',99,119,33,533,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (20607,'anathema_harpe_+1',99,119,33,533,0,0,3,0,0,0);
@@ -10699,7 +10700,7 @@ INSERT INTO `item_equipment` VALUES (21586,'prime_dagger',99,119,262704,168,0,0,
 INSERT INTO `item_equipment` VALUES (21587,'mpu_gandring',99,119,262704,544,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21588,'mpu_gandring',99,119,262704,544,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21589,'mpu_gandring',99,119,262704,544,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (21590,'mpu_gandring',99,119,262704,544,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (21590,'mpu_gandring',99,119,262704,918,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21591,'dathaba_knife',99,119,474849,0,0,0,3,0,0,0);     -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21592,'chocobo_knife',99,119,263728,0,0,0,3,0,0,0);     -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21593,'air_knife',99,119,262176,0,0,0,3,0,0,0);         -- TODO: Not implemented, verify model
@@ -10751,14 +10752,14 @@ INSERT INTO `item_equipment` VALUES (21642,'prime_sword',99,119,32848,267,0,0,3,
 INSERT INTO `item_equipment` VALUES (21643,'caliburnus',99,119,32848,545,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21644,'caliburnus',99,119,32848,545,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21645,'caliburnus',99,119,32848,545,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (21646,'caliburnus',99,119,32848,545,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (21646,'caliburnus',99,119,32848,919,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21647,'dathaba_hanger',99,119,34977,0,0,0,3,0,0,0);   -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21648,'dathaba_sword',99,119,2097345,0,0,0,1,0,0,0);  -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21649,'helheim',99,119,2097345,546,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21650,'prime_blade',99,119,2097345,65,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21651,'helheim',99,119,2097345,546,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21652,'helheim',99,119,2097345,546,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (21653,'helheim',99,119,2097345,546,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (21653,'helheim',99,119,2097345,920,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21654,'arasy_claymore',99,119,2097345,69,0,0,1,0,0,1);
 INSERT INTO `item_equipment` VALUES (21655,'arasy_claymore_+1',99,119,2097345,69,0,0,1,0,0,1);
 INSERT INTO `item_equipment` VALUES (21656,'dyrnwyn',99,119,128,321,0,0,1,0,0,2);
@@ -10831,7 +10832,7 @@ INSERT INTO `item_equipment` VALUES (21726,'prime_pickaxe',99,119,256,87,0,0,3,0
 INSERT INTO `item_equipment` VALUES (21727,'spalirisos',99,119,256,547,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21728,'spalirisos',99,119,256,547,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21729,'spalirisos',99,119,256,547,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (21730,'spalirisos',99,119,256,547,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (21730,'spalirisos',99,119,256,921,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21731,'dathaba_axe',99,119,2098561,0,0,0,3,0,0,0);  -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21732,'demonic_axe',99,119,256,0,0,0,3,0,0,0);      -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21733,'skia_axe',99,0,0,0,0,0,3,0,0,4);             -- TODO: MId
@@ -10885,7 +10886,7 @@ INSERT INTO `item_equipment` VALUES (21781,'prime_great_axe',99,119,1,434,0,0,1,
 INSERT INTO `item_equipment` VALUES (21782,'laphria',99,119,1,548,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21783,'laphria',99,119,1,548,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21784,'laphria',99,119,1,548,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (21785,'laphria',99,119,1,548,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (21785,'laphria',99,119,1,922,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21786,'poison_axe',1,0,4194303,794,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21787,'poison_axe_+1',1,0,4194303,794,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21788,'dathaba_voulge',99,119,2097281,0,0,0,1,0,0,0);  -- TODO: Not implemented, verify model
@@ -10927,7 +10928,7 @@ INSERT INTO `item_equipment` VALUES (21833,'prime_scythe',99,119,128,194,0,0,1,0
 INSERT INTO `item_equipment` VALUES (21834,'foenaria',99,119,128,550,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21835,'foenaria',99,119,128,550,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21836,'foenaria',99,119,128,550,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (21837,'foenaria',99,119,128,550,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (21837,'foenaria',99,119,128,924,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21838,'ethereal_scythe',1,0,4194303,0,0,0,1,0,0,0);  -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21840,'mavens_scythe',1,0,4194303,0,0,0,1,0,0,0);    -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21841,'dathaba_sickle',99,119,393,0,0,0,1,0,0,0);    -- TODO: Not implemented, verify model
@@ -10974,7 +10975,7 @@ INSERT INTO `item_equipment` VALUES (21887,'prime_lance',99,119,8192,209,0,0,1,0
 INSERT INTO `item_equipment` VALUES (21888,'gae_buide',99,119,8192,549,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21889,'gae_buide',99,119,8192,549,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21890,'gae_buide',99,119,8192,549,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (21891,'gae_buide',99,119,8192,549,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (21891,'gae_buide',99,119,8192,923,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21892,'dathaba_spear',99,119,10305,0,0,0,1,0,0,0);  -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21893,'hebos_spear',99,119,8192,0,0,0,1,0,0,0);     -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21894,'skia_halberd',99,0,0,0,0,0,1,0,0,4);            -- TODO: MId
@@ -10999,7 +11000,7 @@ INSERT INTO `item_equipment` VALUES (21918,'tokko_katana',99,119,4096,313,0,0,3,
 INSERT INTO `item_equipment` VALUES (21919,'ajja_katana',99,119,4096,309,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21920,'eletta_katana',99,119,4096,400,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21921,'kaja_katana',99,119,4096,843,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (21922,'gokotai',99,119,4096,843,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (21922,'gokotai',99,119,4096,854,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21923,'debahocho',1,0,4194303,312,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21924,'debahocho_+1',1,0,4194303,312,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21925,'kunimitsu',99,119,4096,876,0,0,3,0,0,0);
@@ -11009,9 +11010,9 @@ INSERT INTO `item_equipment` VALUES (21928,'genshitanto',99,119,4096,314,0,0,3,0
 INSERT INTO `item_equipment` VALUES (21929,'dokoku',99,119,4096,551,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21930,'dokoku',99,119,4096,551,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21931,'dokoku',99,119,4096,551,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (21932,'dokoku',99,119,4096,551,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (21932,'dokoku',99,119,4096,925,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21933,'yagyu_shortblade',1,0,4194303,0,0,0,3,0,0,0);         -- TODO: Not implemented, verify model
-INSERT INTO `item_equipment` VALUES (21934,'yagyu_shortblade_+1',1,0,4194303,0,0,0,3,0,0,0);      -- TODO: Not implemented, verify model
+INSERT INTO `item_equipment` VALUES (21934,'yagyu_shortblade_+1',1,0,4194303,789,0,0,3,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (21935,'dathaba_blade',99,119,4096,0,0,0,3,0,0,0);            -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21936,'yagyu_darkblade',99,119,4096,0,0,0,3,0,0,0);          -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21937,'skia_shinobi-gatana',99,0,0,0,0,0,3,0,0,4);            -- TODO: MId
@@ -11060,20 +11061,20 @@ INSERT INTO `item_equipment` VALUES (21982,'genshito',99,119,2048,148,0,0,1,0,0,
 INSERT INTO `item_equipment` VALUES (21983,'kusanagi',99,119,2048,514,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21984,'kusanagi',99,119,2048,514,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21985,'kusanagi',99,119,2048,514,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (21986,'kusanagi',99,119,2048,514,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (21986,'kusanagi',99,119,2048,926,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21990,'dathaba_tachi',99,119,6144,0,0,0,1,0,0,0);    -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21991,'wizards_rod',99,119,1572888,0,0,0,3,0,0,0);   -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21992,'dathaba_wand',99,119,1622044,0,0,0,3,0,0,0);  -- TODO: Not implemented, verify model
-INSERT INTO `item_equipment` VALUES (21993,'erudites_staff',1,0,4194303,25373,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (21994,'erudites_staff_+1',1,0,4194303,25373,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (21993,'erudites_staff',1,0,4194303,797,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (21994,'erudites_staff_+1',1,0,4194303,797,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (21995,'mavens_staff',1,0,4194303,0,0,0,1,0,0,0);      -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (21996,'magicians_rod',1,0,4194303,0,0,0,3,0,0,0);     -- TODO: Not implemented, verify model
-INSERT INTO `item_equipment` VALUES (21997,'magicians_rod_+1',1,0,4194303,0,0,0,3,0,0,0);  -- TODO: Not implemented, verify model
+INSERT INTO `item_equipment` VALUES (21997,'magicians_rod_+1',1,0,4194303,796,0,0,3,0,0,0);  -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (21998,'lorg_mor',99,119,1048580,553,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (21999,'prime_maul',99,119,1048580,112,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22000,'lorg_mor',99,119,1048580,553,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22001,'lorg_mor',99,119,1048580,553,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (22002,'lorg_mor',99,119,1048580,553,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (22002,'lorg_mor',99,119,1048580,927,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22003,'arthros_scepter',1,0,4194303,0,0,0,3,0,0,0);  -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (22004,'soulflayers_wand',1,0,4194303,823,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22005,'burrowers_wand',1,0,4194303,823,0,0,3,0,0,0);
@@ -11109,7 +11110,7 @@ INSERT INTO `item_equipment` VALUES (22042,'wizards_rod',99,119,1572888,845,0,0,
 INSERT INTO `item_equipment` VALUES (22043,'apkallu_scepter',1,0,4194303,897,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22044,'tengu_war_fan',1,0,4194303,899,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22045,'feline_hagoita',1,0,4194303,835,0,0,3,0,0,0);
-INSERT INTO `item_equipment` VALUES (22046,'feline_hagoita_+1',1,0,4194303,835,0,0,3,0,0,0);
+INSERT INTO `item_equipment` VALUES (22046,'feline_hagoita_+1',1,0,4194303,900,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22047,'korrigan_mallet',1,0,4194303,539,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22048,'adenium_mallet',1,0,4194303,540,0,0,3,0,0,0);
 INSERT INTO `item_equipment` VALUES (22049,'citrullus_mallet',1,0,4194303,865,0,0,3,0,0,0);
@@ -11167,8 +11168,8 @@ INSERT INTO `item_equipment` VALUES (22102,'prime_staff',99,119,540680,303,0,0,1
 INSERT INTO `item_equipment` VALUES (22103,'opashoro',99,119,540680,554,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (22104,'opashoro',99,119,540680,554,0,0,1,0,0,0);
 INSERT INTO `item_equipment` VALUES (22105,'opashoro',99,119,540680,554,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (22106,'opashoro',99,119,540680,554,0,0,1,0,0,0);
-INSERT INTO `item_equipment` VALUES (22107,'ullr',99,119,7665,144,0,0,4,0,0,0);
+INSERT INTO `item_equipment` VALUES (22106,'opashoro',99,119,540680,928,0,0,1,0,0,0);
+INSERT INTO `item_equipment` VALUES (22107,'ullr',99,119,7665,151,0,0,4,0,0,0);
 INSERT INTO `item_equipment` VALUES (22108,'tokko_bow',99,119,7665,41,0,0,4,0,0,0);
 INSERT INTO `item_equipment` VALUES (22109,'ajja_bow',99,119,7665,38,0,0,4,0,0,0);
 INSERT INTO `item_equipment` VALUES (22110,'eletta_bow',99,119,7665,51,0,0,4,0,0,0);
@@ -11225,7 +11226,7 @@ INSERT INTO `item_equipment` VALUES (22160,'earp',99,119,66560,0,0,0,4,0,0,0);  
 INSERT INTO `item_equipment` VALUES (22161,'earp',99,119,66560,0,0,0,4,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22162,'earp',99,119,66560,0,0,0,4,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22163,'pinaka',99,119,1024,0,0,0,4,0,0,0);    -- TODO: Not implemented
-INSERT INTO `item_equipment` VALUES (22164,'earp',99,119,66560,0,0,0,4,0,0,0);      -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (22164,'earp',99,119,66560,152,0,0,4,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22165,'ethereal_gun',1,0,4194303,0,0,0,4,0,0,0);      -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (22166,'dathaba_bow',99,119,7665,0,0,0,4,0,0,0);       -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (22167,'dathaba_crossbow',99,119,1185,0,0,0,4,0,0,0);  -- TODO: Not implemented, verify model
@@ -11352,7 +11353,7 @@ INSERT INTO `item_equipment` VALUES (22303,'prime_horn',99,0,512,0,0,0,4,0,0,0);
 INSERT INTO `item_equipment` VALUES (22304,'loughnashade',99,0,512,0,0,0,4,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22305,'loughnashade',99,0,512,0,0,0,4,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22306,'loughnashade',99,0,512,0,0,0,4,0,0,0);      -- TODO: Not implemented
-INSERT INTO `item_equipment` VALUES (22307,'loughnashade',99,0,512,0,0,0,4,0,0,0);      -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (22307,'loughnashade',99,0,512,153,0,0,4,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22308,'bayeux_bullet',99,0,66560,0,0,0,8,0,0,0);     -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22309,'bayeux_arrow',99,0,1024,0,0,0,8,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (22310,'hoxne_ampulla',99,0,4194303,0,0,0,8,0,0,0);  -- TODO: Not implemented, verify model
@@ -12118,7 +12119,7 @@ INSERT INTO `item_equipment` VALUES (23797,'crepuscular_helm',99,119,10689,0,0,0
 INSERT INTO `item_equipment` VALUES (23798,'crepuscular_mail',99,119,10689,0,0,0,32,0,0,0);  -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23799,'crepuscular_cloak',99,119,1589404,0,0,0,32,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23800,'cancrine_apron',1,0,4194303,475,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (23801,'cancrine_apron_+1',1,0,4194303,0,0,0,32,0,0,0); -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (23801,'cancrine_apron_+1',1,0,4194303,475,0,0,32,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23802,'aucuba_crown',1,0,4194303,0,0,0,16,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23803,'poroggo_cassock',1,0,4194303,477,0,0,32,16,0,0);
 INSERT INTO `item_equipment` VALUES (23804,'poroggo_cass._+1',1,0,4194303,477,0,0,32,16,0,0);
@@ -12128,7 +12129,7 @@ INSERT INTO `item_equipment` VALUES (23807,'esthetes_masque',1,0,4194303,480,0,0
 INSERT INTO `item_equipment` VALUES (23808,'esthetes_coat',1,0,4194303,480,0,0,32,64,0,0);
 INSERT INTO `item_equipment` VALUES (23809,'esthetes_hose',1,0,4194303,480,0,0,128,256,0,0);
 INSERT INTO `item_equipment` VALUES (23810,'knit_cap',1,0,4194303,0,0,0,16,0,0,0);           -- TODO: Not implemented
-INSERT INTO `item_equipment` VALUES (23811,'knit_cap_+1',1,0,4194303,0,0,0,16,0,0,0);        -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (23811,'knit_cap_+1',1,0,4194303,481,0,0,16,0,0,0);        -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23812,'sapphire_mask',1,0,4194303,0,0,0,16,0,0,0);      -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23813,'sapphire_platemail',1,0,4194303,0,0,0,32,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23814,'sapphire_gauntlets',1,0,4194303,0,0,0,64,0,0,0); -- TODO: Not implemented
@@ -12154,30 +12155,30 @@ INSERT INTO `item_equipment` VALUES (23833,'ruby_robe',1,0,4194303,0,0,0,32,0,0,
 INSERT INTO `item_equipment` VALUES (23834,'ruby_cuffs',1,0,4194303,0,0,0,64,0,0,0);         -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23835,'ruby_slops',1,0,4194303,0,0,0,128,0,0,0);         -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (23836,'ruby_pigaches',1,0,4194303,0,0,0,256,0,0,0);      -- TODO: Not implemented
-INSERT INTO `item_equipment` VALUES (23837,'apathy_mask',1,0,4194303,4586,0,0,16,0,0,0);
-INSERT INTO `item_equipment` VALUES (23838,'apathy_platemail',1,0,4194303,8682,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (23839,'apathy_gauntlets',1,0,4194303,12778,0,0,64,0,0,0);
-INSERT INTO `item_equipment` VALUES (23840,'apathy_brais',1,0,4194303,16874,0,0,128,0,0,0);
-INSERT INTO `item_equipment` VALUES (23841,'apathy_sabatons',1,0,4194303,20970,0,0,256,0,0,0);
-INSERT INTO `item_equipment` VALUES (23842,'rage_platemail',1,0,4194303,8686,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (23843,'rage_gauntlets',1,0,4194303,12782,0,0,64,0,0,0);
-INSERT INTO `item_equipment` VALUES (23844,'rage_brais',1,0,4194303,16878,0,0,128,0,0,0);
-INSERT INTO `item_equipment` VALUES (23845,'rage_sabatons',1,0,4194303,20974,0,0,256,0,0,0);
-INSERT INTO `item_equipment` VALUES (23846,'cowardice_petasos',1,0,4194303,4588,0,0,16,0,0,0);
-INSERT INTO `item_equipment` VALUES (23847,'cowardice_coat',1,0,4194303,8684,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (23848,'cowardice_gloves',1,0,4194303,12780,0,0,64,0,0,0);
-INSERT INTO `item_equipment` VALUES (23849,'cowardice_tonban',1,0,4194303,16876,0,0,128,0,0,0);
-INSERT INTO `item_equipment` VALUES (23850,'cowardice_sabots',1,0,4194303,20972,0,0,256,0,0,0);
-INSERT INTO `item_equipment` VALUES (23851,'envy_crown',1,0,4194303,4589,0,0,16,0,0,0);
-INSERT INTO `item_equipment` VALUES (23852,'envy_cyclas',1,0,4194303,8685,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (23853,'envy_gauntlets',1,0,4194303,12781,0,0,64,0,0,0);
-INSERT INTO `item_equipment` VALUES (23854,'envy_flanchard',1,0,4194303,16877,0,0,128,0,0,0);
-INSERT INTO `item_equipment` VALUES (23855,'envy_sollerets',1,0,4194303,20973,0,0,256,0,0,0);
-INSERT INTO `item_equipment` VALUES (23856,'arrogance_crown',1,0,4194303,4587,0,0,16,0,0,0);
-INSERT INTO `item_equipment` VALUES (23857,'arrogance_platemail',1,0,4194303,8683,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (23858,'arrogance_gauntlets',1,0,4194303,12779,0,0,64,0,0,0);
-INSERT INTO `item_equipment` VALUES (23859,'arrogance_brais',1,0,4194303,16875,0,0,128,0,0,0);
-INSERT INTO `item_equipment` VALUES (23860,'arrogance_sabatons',1,0,4194303,20971,0,0,256,0,0,0);
+INSERT INTO `item_equipment` VALUES (23837,'apathy_mask',1,0,4194303,490,0,0,16,0,0,0);
+INSERT INTO `item_equipment` VALUES (23838,'apathy_platemail',1,0,4194303,490,0,0,32,0,0,0);
+INSERT INTO `item_equipment` VALUES (23839,'apathy_gauntlets',1,0,4194303,490,0,0,64,0,0,0);
+INSERT INTO `item_equipment` VALUES (23840,'apathy_brais',1,0,4194303,490,0,0,128,0,0,0);
+INSERT INTO `item_equipment` VALUES (23841,'apathy_sabatons',1,0,4194303,490,0,0,256,0,0,0);
+INSERT INTO `item_equipment` VALUES (23842,'rage_platemail',1,0,4194303,494,0,0,32,0,0,0);
+INSERT INTO `item_equipment` VALUES (23843,'rage_gauntlets',1,0,4194303,494,0,0,64,0,0,0);
+INSERT INTO `item_equipment` VALUES (23844,'rage_brais',1,0,4194303,494,0,0,128,0,0,0);
+INSERT INTO `item_equipment` VALUES (23845,'rage_sabatons',1,0,4194303,494,0,0,256,0,0,0);
+INSERT INTO `item_equipment` VALUES (23846,'cowardice_petasos',1,0,4194303,492,0,0,16,0,0,0);
+INSERT INTO `item_equipment` VALUES (23847,'cowardice_coat',1,0,4194303,492,0,0,32,0,0,0);
+INSERT INTO `item_equipment` VALUES (23848,'cowardice_gloves',1,0,4194303,492,0,0,64,0,0,0);
+INSERT INTO `item_equipment` VALUES (23849,'cowardice_tonban',1,0,4194303,492,0,0,128,0,0,0);
+INSERT INTO `item_equipment` VALUES (23850,'cowardice_sabots',1,0,4194303,492,0,0,256,0,0,0);
+INSERT INTO `item_equipment` VALUES (23851,'envy_crown',1,0,4194303,493,0,0,16,0,0,0);
+INSERT INTO `item_equipment` VALUES (23852,'envy_cyclas',1,0,4194303,493,0,0,32,0,0,0);
+INSERT INTO `item_equipment` VALUES (23853,'envy_gauntlets',1,0,4194303,493,0,0,64,0,0,0);
+INSERT INTO `item_equipment` VALUES (23854,'envy_flanchard',1,0,4194303,493,0,0,128,0,0,0);
+INSERT INTO `item_equipment` VALUES (23855,'envy_sollerets',1,0,4194303,493,0,0,256,0,0,0);
+INSERT INTO `item_equipment` VALUES (23856,'arrogance_crown',1,0,4194303,491,0,0,16,0,0,0);
+INSERT INTO `item_equipment` VALUES (23857,'arrogance_platemail',1,0,4194303,491,0,0,32,0,0,0);
+INSERT INTO `item_equipment` VALUES (23858,'arrogance_gauntlets',1,0,4194303,491,0,0,64,0,0,0);
+INSERT INTO `item_equipment` VALUES (23859,'arrogance_brais',1,0,4194303,491,0,0,128,0,0,0);
+INSERT INTO `item_equipment` VALUES (23860,'arrogance_sabatons',1,0,4194303,491,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (23861,'suit_of_adamantite_armor',99,119,4194303,0,0,0,32,0,0,0);      -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (23862,'boudoxs_masque',1,0,4194303,0,0,0,16,0,0,0);                   -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (23863,'boudoxs_suit',1,0,4194303,0,0,0,32,0,0,0);                     -- TODO: Not implemented, verify model
@@ -12874,7 +12875,7 @@ INSERT INTO `item_equipment` VALUES (25670,'rarab_cap',1,0,4194303,435,0,0,16,0,
 INSERT INTO `item_equipment` VALUES (25671,'rarab_cap_+1',1,0,4194303,435,0,0,16,0,0,0);
 INSERT INTO `item_equipment` VALUES (25672,'snoll_masque',1,0,4194303,437,0,0,16,0,0,0);
 INSERT INTO `item_equipment` VALUES (25673,'snoll_masque_+1',1,0,4194303,437,0,0,16,0,0,0);
-INSERT INTO `item_equipment` VALUES (25674,'ilm_tiara',1,0,4194303,4539,0,0,16,0,0,0);
+INSERT INTO `item_equipment` VALUES (25674,'ilm_tiara',1,0,4194303,443,0,0,16,0,0,0);
 INSERT INTO `item_equipment` VALUES (25675,'wh._rarab_cap',1,0,4194303,436,0,0,16,0,0,0);
 INSERT INTO `item_equipment` VALUES (25677,'arthros_cap',1,0,4194303,446,0,0,16,0,0,0);
 INSERT INTO `item_equipment` VALUES (25678,'arthros_cap_+1',1,0,4194303,446,0,0,16,0,0,0);
@@ -13004,7 +13005,7 @@ INSERT INTO `item_equipment` VALUES (25810,'aya._manopolas',99,119,2130452,159,0
 INSERT INTO `item_equipment` VALUES (25811,'aya._manopolas_+1',99,119,2130452,159,0,0,64,0,0,0);
 INSERT INTO `item_equipment` VALUES (25812,'taliah_gages',99,119,147712,160,0,0,64,0,0,0);
 INSERT INTO `item_equipment` VALUES (25813,'taliah_gages_+1',99,119,147712,160,0,0,64,0,0,0);
-INSERT INTO `item_equipment` VALUES (25814,'ilm_manillas',1,0,4194303,12731,0,0,64,0,0,0);
+INSERT INTO `item_equipment` VALUES (25814,'ilm_manillas',1,0,4194303,443,0,0,64,0,0,0);
 INSERT INTO `item_equipment` VALUES (25817,'delegates_cuffs',1,0,4194303,441,0,0,64,0,0,0);
 INSERT INTO `item_equipment` VALUES (25818,'flamma_manopolas',99,119,10433,195,0,0,64,0,0,0);
 INSERT INTO `item_equipment` VALUES (25819,'flam._manopolas_+1',99,119,10433,195,0,0,64,0,0,0);
@@ -13041,7 +13042,7 @@ INSERT INTO `item_equipment` VALUES (25853,'querkening_brais',99,119,1589788,223
 INSERT INTO `item_equipment` VALUES (25854,'arjuna_breeches',99,119,6593,328,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (25855,'tatena._haidate',99,119,7171,227,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (25856,'tatena._haidate_+1',99,119,7171,227,0,0,128,0,0,0);
-INSERT INTO `item_equipment` VALUES (25857,'ilm_lappas',1,0,4194303,16827,0,0,128,0,0,0);
+INSERT INTO `item_equipment` VALUES (25857,'ilm_lappas',1,0,4194303,443,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (25858,'sulevias_cuisses',99,119,8385,182,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (25859,'sulevi._cuisses_+1',99,119,8385,182,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (25860,'meg._chausses',99,119,2426144,183,0,0,128,0,0,0);
@@ -13096,7 +13097,7 @@ INSERT INTO `item_equipment` VALUES (25908,'turms_subligar_+1',99,119,2359328,14
 INSERT INTO `item_equipment` VALUES (25909,'morbol_subligar',1,0,4194303,461,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (25910,'cait_sith_subligar',1,0,4194303,463,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (25911,'denim_pants',1,0,4194303,479,0,0,128,0,0,0);
-INSERT INTO `item_equipment` VALUES (25912,'denim_pants_+1',1,0,4194303,0,0,0,128,0,0,0); -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (25912,'denim_pants_+1',1,0,4194303,479,0,0,128,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (25920,'ahosi_leggings',99,119,2593826,110,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (25921,'skaoi_boots',99,119,3850780,168,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (25922,'navon_crackows',99,119,1589788,186,0,0,256,0,0,0);
@@ -13116,7 +13117,7 @@ INSERT INTO `item_equipment` VALUES (25935,'aya._gambieras',99,119,2130452,159,0
 INSERT INTO `item_equipment` VALUES (25936,'aya._gambieras_+1',99,119,2130452,159,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (25937,'taliah_crackows',99,119,147712,160,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (25938,'taliah_crackows_+1',99,119,147712,160,0,0,256,0,0,0);
-INSERT INTO `item_equipment` VALUES (25939,'ilm_huaraches',1,0,4194303,20923,0,0,256,0,0,0);
+INSERT INTO `item_equipment` VALUES (25939,'ilm_huaraches',1,0,4194303,443,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (25940,'flamma_gambieras',99,119,10433,195,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (25941,'flam._gambieras_+1',99,119,10433,195,0,0,256,0,0,0);
 INSERT INTO `item_equipment` VALUES (25942,'mummu_gamashes',99,119,332834,196,0,0,256,0,0,0);
@@ -13505,29 +13506,29 @@ INSERT INTO `item_equipment` VALUES (26485,'chefs_scutum_-1',1,0,4194303,33,4,0,
 INSERT INTO `item_equipment` VALUES (26486,'chefs_shield_-1',1,0,4194303,25,3,0,2,0,0,0);
 INSERT INTO `item_equipment` VALUES (26487,'sacro_bulwark',99,119,337,0,3,0,2,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26488,'diamond_aspis',99,119,373,0,2,0,2,0,0,0); -- TODO: Not implemented
-INSERT INTO `item_equipment` VALUES (26489,'troth',1,0,4194303,0,1,0,2,0,0,0);         -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (26489,'troth',1,0,4194303,673,1,0,2,0,0,0);         -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26490,'ark_shield',1,0,4194303,674,4,0,2,0,0,0);
 INSERT INTO `item_equipment` VALUES (26491,'prime_shield',99,119,64,0,3,0,2,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26492,'duban',99,119,64,0,6,0,2,0,0,0);        -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26493,'duban',99,119,64,0,6,0,2,0,0,0);        -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26494,'duban',99,119,64,0,6,0,2,0,0,0);        -- TODO: Not implemented
-INSERT INTO `item_equipment` VALUES (26495,'duban',99,119,64,0,6,0,2,0,0,0);        -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (26495,'duban',99,119,64,676,6,0,2,0,0,0);        -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26496,'ageist',1,0,4194303,677,3,0,2,0,0,0);
-INSERT INTO `item_equipment` VALUES (26497,'regis',1,0,4194303,0,3,0,2,0,0,0);             -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (26497,'regis',1,0,4194303,677,3,0,2,0,0,0);             -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26498,'skia_shield',99,0,0,0,0,0,2,0,0,4);            -- TODO: MId
 INSERT INTO `item_equipment` VALUES (26499,'arctus_shield',99,0,0,0,0,0,2,0,0,4);          -- TODO: MId
 INSERT INTO `item_equipment` VALUES (26500,'telognophos_shield',99,0,0,0,0,0,2,0,0,5);     -- TODO: MId
 INSERT INTO `item_equipment` VALUES (26501,'auge_shield',99,119,64,0,3,0,2,0,0,4);         -- TODO: MId
 INSERT INTO `item_equipment` VALUES (26502,'daduchos_shield',99,119,64,0,3,0,2,0,0,4);     -- TODO: MId
 INSERT INTO `item_equipment` VALUES (26503,'telopanos_shield',99,119,64,0,3,0,2,0,0,5);    -- TODO: MId
-INSERT INTO `item_equipment` VALUES (26514,'poroggo_fleece',1,0,4194303,8652,0,0,32,16,16,0);
-INSERT INTO `item_equipment` VALUES (26515,'poroggo_fleece_+1',1,0,4194303,8652,0,0,32,16,16,0);
+INSERT INTO `item_equipment` VALUES (26514,'poroggo_fleece',1,0,4194303,460,0,0,32,16,16,0);
+INSERT INTO `item_equipment` VALUES (26515,'poroggo_fleece_+1',1,0,4194303,460,0,0,32,16,16,0);
 INSERT INTO `item_equipment` VALUES (26516,'citrullus_shirt',1,0,4194303,0,0,0,32,0,0,0);   -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26517,'shadow_lord_shirt',1,0,4194303,588,0,0,32,0,0,0);
 INSERT INTO `item_equipment` VALUES (26518,'jody_shirt',1,0,4194303,587,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (26519,'mandragora_shirt',1,0,4194303,0,0,0,32,0,0,0); -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (26519,'mandragora_shirt',1,0,4194303,586,0,0,32,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26520,'akitu_shirt',1,0,4194303,582,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (26521,'ilm_weskit',1,0,4194303,8635,0,0,32,0,0,0);
+INSERT INTO `item_equipment` VALUES (26521,'ilm_weskit',1,0,4194303,443,0,0,32,0,0,0);
 INSERT INTO `item_equipment` VALUES (26522,'tajawwul',1,0,4194303,0,0,0,32,0,0,0);     -- TODO: Not implemented, verify model
 INSERT INTO `item_equipment` VALUES (26523,'delegates_garb',1,0,4194303,441,0,0,32,0,0,0);
 INSERT INTO `item_equipment` VALUES (26524,'gil_nabber_shirt',1,0,4194303,585,0,0,32,0,0,0);
@@ -13551,8 +13552,8 @@ INSERT INTO `item_equipment` VALUES (26541,'baayami_robe',99,119,16384,115,0,0,3
 INSERT INTO `item_equipment` VALUES (26542,'baayami_robe_+1',99,119,16384,115,0,0,32,0,0,3);
 INSERT INTO `item_equipment` VALUES (26543,'turms_harness',99,119,2359328,148,0,0,32,0,0,3);
 INSERT INTO `item_equipment` VALUES (26544,'tu._harness_+1',99,119,2359328,148,0,0,32,0,0,3);
-INSERT INTO `item_equipment` VALUES (26545,'mithkabob_shirt',1,0,4194303,8782,0,0,32,0,0,0);
-INSERT INTO `item_equipment` VALUES (26546,'moogle_shirt',1,0,4194303,0,0,0,32,0,0,0); -- TODO: Not implemented
+INSERT INTO `item_equipment` VALUES (26545,'mithkabob_shirt',1,0,4194303,590,0,0,32,0,0,0);
+INSERT INTO `item_equipment` VALUES (26546,'moogle_shirt',1,0,4194303,591,0,0,32,0,0,0); -- TODO: Not implemented
 INSERT INTO `item_equipment` VALUES (26624,'agoge_mask',99,109,1,65,0,0,16,0,0,0);
 INSERT INTO `item_equipment` VALUES (26625,'agoge_mask_+1',99,119,1,65,0,0,16,0,0,0);
 INSERT INTO `item_equipment` VALUES (26626,'hes._crown',99,109,2,67,0,0,16,0,0,0);
@@ -14996,7 +14997,7 @@ INSERT INTO `item_equipment` VALUES (28084,'namrus_shalwar',45,0,16900,23,0,0,12
 INSERT INTO `item_equipment` VALUES (28085,'neits_slops',45,0,1605656,45,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (28086,'rustic_trunks',1,0,4194303,0,0,0,128,256,0,0);
 INSERT INTO `item_equipment` VALUES (28087,'shoal_trunks',1,0,4194303,0,0,0,128,256,0,0);
-INSERT INTO `item_equipment` VALUES (28088,'rustic_trunks_+1',1,0,4194303,0,0,0,128,256,0,0);
+INSERT INTO `item_equipment` VALUES (28088,'rustic_trunks_+1',1,0,4194303,358,0,0,128,256,0,0);
 INSERT INTO `item_equipment` VALUES (28089,'shoal_trunks_+1',1,0,4194303,0,0,0,128,256,0,0);
 INSERT INTO `item_equipment` VALUES (28090,'pumm._cuisses',99,109,1,64,0,0,128,0,0,0);
 INSERT INTO `item_equipment` VALUES (28091,'anchorites_hose',99,109,2,66,0,0,128,0,0,0);

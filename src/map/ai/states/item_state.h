@@ -21,6 +21,8 @@
 
 #pragma once
 
+#include "common/macros.h"
+#include "data/enums/container.h"
 #include "state.h"
 
 class CBattleEntity;
@@ -36,9 +38,10 @@ public:
     CItemState(xi::Badge<CState>, CCharEntity* PEntity, const EntityId& target, uint8 loc, uint8 slotid);
     ~CItemState() override;
 
+    DISALLOW_COPY_AND_MOVE(CItemState);
+
     auto init() -> StateErrorOr<void> override;
 
-    auto Update(timer::time_point tick) -> bool override;
     void Cleanup(timer::time_point tick) override;
     auto CanChangeState() -> bool override;
     auto CanFollowPath() -> bool override;
@@ -49,6 +52,7 @@ public:
     auto FinishItem(action_t& action) -> bool;
 
 protected:
+    auto Update(timer::time_point tick) -> bool override;
     auto HasMoved() const -> bool;
     auto validatedTarget() -> CBaseEntity*;
 
@@ -56,7 +60,7 @@ protected:
     CCharEntity* const m_PEntity;
 
     CItemUsable*        m_PItem;
-    uint8               m_location;
+    xi::Container       m_location;
     uint8               m_slot;
     timer::duration     m_castTime{};
     timer::duration     m_animationTime{};

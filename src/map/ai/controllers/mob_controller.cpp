@@ -258,7 +258,7 @@ auto CMobController::MobSkill(const EntityId target, uint16 wsid, const Maybe<ti
 
 auto CMobController::Ability(const EntityId target, uint16 abilityid) -> bool
 {
-    if (PMob->PRecastContainer->HasRecast(RECAST_ABILITY, static_cast<Recast>(abilityid), 0s))
+    if (PMob->PRecastContainer->HasRecast(xi::RecastType::Ability, static_cast<xi::Recast>(abilityid), 0s))
     {
         return false;
     }
@@ -341,11 +341,11 @@ auto CMobController::TryMobSkill(const uint16 skillId, CBattleEntity* PTarget) -
 
     // Resolve the action target: enemy/self defaults, then let lua substitute.
     CBattleEntity* PActionTarget = nullptr;
-    if (PMobSkill->getValidTargets() & TARGET_ENEMY)
+    if ((PMobSkill->getValidTargets() & xi::TargetType::Enemy) != xi::TargetType::None)
     {
         PActionTarget = PTarget;
     }
-    else if (PMobSkill->getValidTargets() & TARGET_SELF)
+    else if ((PMobSkill->getValidTargets() & xi::TargetType::Self) != xi::TargetType::None)
     {
         PActionTarget = PMob;
     }
@@ -411,7 +411,7 @@ auto CMobController::TryCastSpell() -> bool
     const auto [maybeSpellOverride, maybeTargetOverride] = luautils::OnMobSpellChoose(PMob, PSpellTarget, chosenSpellId);
     if (maybeSpellOverride.has_value())
     {
-        chosenSpellId = maybeSpellOverride.value();
+        chosenSpellId = maybeSpellOverride;
     }
 
     if (!chosenSpellId.has_value())
@@ -425,7 +425,7 @@ auto CMobController::TryCastSpell() -> bool
         return false;
     }
 
-    if (PMob->PRecastContainer->Has(RECAST_MAGIC, static_cast<Recast>(chosenSpellId.value())))
+    if (PMob->PRecastContainer->Has(xi::RecastType::Magic, static_cast<xi::Recast>(chosenSpellId.value())))
     {
         return false; // Spell is on cooldown.
     }
@@ -436,7 +436,7 @@ auto CMobController::TryCastSpell() -> bool
     }
 
     // Cast target: Lua override wins, else self for self-targeted spells, else PTarget.
-    auto* const PCastTarget = maybeTargetOverride.value_or((PSpell->getValidTarget() & TARGET_SELF) ? PMob : PTarget);
+    auto* const PCastTarget = maybeTargetOverride.value_or((PSpell->getValidTarget() & xi::TargetType::Self) != xi::TargetType::None ? PMob : PTarget);
     if (PCastTarget && distance(PMob->loc.p, PCastTarget->loc.p) > PSpell->getRange() + PMob->modelHitboxSize + PCastTarget->modelHitboxSize)
     {
         return false; // Target out of range.
@@ -476,7 +476,7 @@ auto CMobController::TryCastIdleBuff() -> bool
 
     const auto  spellId = maybeSpellOverride.value_or(maybeIdleBuff->spellId);
     auto* const PSpell  = spell::GetSpell(spellId);
-    if (!PSpell || PMob->PRecastContainer->Has(RECAST_MAGIC, static_cast<Recast>(spellId)) || !battleutils::CanAffordSpell(PMob, PSpell, PSpell->getFlag()))
+    if (!PSpell || PMob->PRecastContainer->Has(xi::RecastType::Magic, static_cast<xi::Recast>(spellId)) || !battleutils::CanAffordSpell(PMob, PSpell, PSpell->getFlag()))
     {
         return false;
     }
@@ -524,7 +524,7 @@ auto CMobController::TrySpecialSkill() -> bool
     // Ability target: self-targeted skills hit the mob, otherwise PTarget must be in range.
     CBattleEntity* const PAbilityTarget = [&]() -> CBattleEntity*
     {
-        if (PSpecialSkill->getValidTargets() & TARGET_SELF)
+        if ((PSpecialSkill->getValidTargets() & xi::TargetType::Self) != xi::TargetType::None)
         {
             return PMob;
         }
@@ -1149,7 +1149,7 @@ void CMobController::CastSpell(SpellID spellid)
         }
 
         PMob->PAI->TargetFind->reset();
-        PMob->PAI->TargetFind->findWithinArea(PMob, AOE_RADIUS::ATTACKER, PSpell->getRange(), FINDFLAGS_NONE, TARGET_NONE);
+        PMob->PAI->TargetFind->findWithinArea(PMob, AOE_RADIUS::ATTACKER, PSpell->getRange(), FINDFLAGS_NONE, xi::TargetType::None);
 
         const auto& candidates = PMob->PAI->TargetFind->m_targets;
         if (candidates.empty())
@@ -1164,11 +1164,11 @@ void CMobController::CastSpell(SpellID spellid)
 
     auto* const PCastTarget = [&]() -> CBattleEntity*
     {
-        if (!(PSpell->getValidTarget() & TARGET_SELF))
+        if ((PSpell->getValidTarget() & xi::TargetType::Self) == xi::TargetType::None)
         {
             return PTarget;
         }
-        if (PSpell->getValidTarget() & TARGET_PLAYER_PARTY)
+        if ((PSpell->getValidTarget() & xi::TargetType::PlayerParty) != xi::TargetType::None)
         {
             return pickPartyBuffTarget();
         }
@@ -1251,7 +1251,6 @@ void CMobController::Move()
     }
 
     const float currentDistance = distance(PMob->loc.p, PTarget->loc.p);
-    const bool  isFollowingPath = PMob->PAI->PathFind->IsFollowingPath();
 
     // Teleport type 1: jump in if out of melee range but within 30y and off cooldown.
     if (PMob->getMobMod(xi::MobMod::TeleportType) == 1 &&
@@ -1341,7 +1340,8 @@ void CMobController::Move()
     bool needNewPath   = false;
     bool isStuckRepath = false;
     bool targetMoved   = false;
-    if (isFollowingPath)
+    // Read after the in-range probe, which clears the path when its query fails.
+    if (PMob->PAI->PathFind->IsFollowingPath())
     {
         needNewPath = !isWithinDistance(PMob->PAI->PathFind->GetDestination(), PTarget->loc.p, kChaseRepathDrift);
     }

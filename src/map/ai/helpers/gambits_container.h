@@ -22,6 +22,7 @@
 #pragma once
 
 #include "common/cbasetypes.h"
+#include "common/macros.h"
 
 #include <common/types/hash_map.h>
 
@@ -33,6 +34,7 @@
 #include "status_effect.h"
 #include "status_effect_container.h"
 
+#include "data/enums/target_type.h"
 #include <set>
 #include <utility>
 
@@ -153,7 +155,7 @@ enum class G_TP_TRIGGER : uint16
 
 struct Predicate_t
 {
-    G_CONDITION condition;
+    G_CONDITION condition{};
     uint32      condition_arg;
 
     Predicate_t()
@@ -167,7 +169,7 @@ struct Predicate_t
     {
     }
 
-    bool parseInput(const std::string& key, uint32 value)
+    auto parseInput(const std::string& key, uint32 value) -> bool
     {
         if (key.compare("condition") == 0)
         {
@@ -211,7 +213,7 @@ struct Action_t
     {
     }
 
-    bool parseInput(const std::string& key, uint32 value)
+    auto parseInput(const std::string& key, uint32 value) -> bool
     {
         if (key.compare("reaction") == 0)
         {
@@ -238,7 +240,7 @@ struct Gambit_t
 {
     std::vector<PredicateGroup_t> predicate_groups;
     std::vector<Action_t>         actions;
-    G_TARGET                      target_selector;
+    G_TARGET                      target_selector{};
     uint16                        retry_delay;
     timer::time_point             last_used;
     std::string                   identifier;
@@ -254,20 +256,18 @@ struct Chain_t
 {
     std::vector<Gambit_t> gambits;
 
-    Chain_t()
-    {
-    }
+    Chain_t() = default;
 };
 
 // TODO: smaller types, make less bad.
 struct TrustSkill_t
 {
-    G_REACTION skill_type;
-    uint32     skill_id;
-    uint8      primary;
-    uint8      secondary;
-    uint8      tertiary;
-    TARGETTYPE valid_targets;
+    G_REACTION     skill_type{};
+    uint32         skill_id;
+    uint8          primary;
+    uint8          secondary;
+    uint8          tertiary;
+    xi::TargetType valid_targets{};
 
     TrustSkill_t()
     : skill_id(0)
@@ -277,7 +277,7 @@ struct TrustSkill_t
     {
     }
 
-    TrustSkill_t(G_REACTION _skill_type, uint32 _skill_id, uint8 _primary, uint8 _secondary, uint8 _tertiary, TARGETTYPE _valid_targets)
+    TrustSkill_t(G_REACTION _skill_type, uint32 _skill_id, uint8 _primary, uint8 _secondary, uint8 _tertiary, xi::TargetType _valid_targets)
     : skill_type(_skill_type)
     , skill_id(_skill_id)
     , primary(_primary)
@@ -298,6 +298,8 @@ public:
 
     ~CGambitsContainer() = default;
 
+    DISALLOW_COPY_AND_MOVE(CGambitsContainer);
+
     auto NewGambitIdentifier(const Gambit_t& gambit) const -> std::string;
     auto AddGambit(const Gambit_t& gambit) -> std::string;
     void RemoveGambit(const std::string& id);
@@ -306,15 +308,15 @@ public:
 
     // TODO: make private
     std::vector<TrustSkill_t> tp_skills;
-    G_TP_TRIGGER              tp_trigger;
-    G_SELECT                  tp_select;
-    uint16                    tp_value;
+    G_TP_TRIGGER              tp_trigger{};
+    G_SELECT                  tp_select{};
+    uint16                    tp_value{};
 
 private:
     auto CheckTrigger(const CBattleEntity* triggerTarget, const Gambit_t& gambit, size_t predicateGroupIndex, PredicateGroup_t& predicateGroup) -> bool;
-    bool TryTrustSkill();
-    bool PartyHasHealer();
-    bool PartyHasTank();
+    auto TryTrustSkill() -> bool;
+    auto PartyHasHealer() -> bool;
+    auto PartyHasTank() -> bool;
 
     CTrustEntity*         POwner;
     timer::time_point     m_lastAction;

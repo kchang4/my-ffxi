@@ -28,6 +28,7 @@
 #include "data/enums/zone_misc.h"
 #include "entities/battle_entity.h"
 
+#include "data/enums/target_type.h"
 #include <string_view>
 
 #define CANNOT_USE_SPELL 0
@@ -245,6 +246,7 @@ enum SPELLFLAG
 // clang-format off
 enum class SpellID : uint16
 {
+    None                 = 0,
     Cure                 = 1,
     Cure_II              = 2,
     Cure_III             = 3,
@@ -1175,52 +1177,52 @@ class CSpell
 public:
     CSpell(SpellID id);
     virtual ~CSpell() = default;
-    virtual std::unique_ptr<CSpell> clone();
+    virtual auto clone() -> std::unique_ptr<CSpell>;
 
-    bool canTargetEnemy() const;
-    bool isBuff() const;
-    bool isSevere();          // damage spells that have severe effects like Death or Impact
-    bool dealsDamage() const; // checks if the spell deals hp damage to target, this is relative to message
+    auto canTargetEnemy() const -> bool;
+    auto isBuff() const -> bool;
+    auto isSevere() -> bool;          // damage spells that have severe effects like Death or Impact
+    auto dealsDamage() const -> bool; // checks if the spell deals hp damage to target, this is relative to message
 
-    uint16             getTotalTargets() const;
-    SpellID            getID();
-    auto               getJob(xi::Job JobID) -> uint8;
-    uint16             getMPCost() const;
-    timer::duration    getCastTime() const;
-    timer::duration    getRecastTime() const;
-    uint16             getValidTarget() const;
-    auto               getAnimationID() const -> ActionAnimation;
-    timer::duration    getAnimationTime() const;
-    auto               getSpellGroup() const -> SPELLGROUP;
-    SPELLFAMILY        getSpellFamily();
-    auto               getSkillType() const -> xi::SkillType;
-    xi::ZoneMisc       getZoneMisc() const;
-    uint8              getAOE() const;
-    uint16             getBase() const;
-    uint16             getElement() const;
-    float              getMultiplier() const;
-    auto               getMessage() const -> MsgBasic;
-    auto               getMagicBurstMessage() const -> MsgBasic;
-    int32              getCE() const;
-    int32              getVE() const;
-    timer::duration    getModifiedRecast() const;
-    float              getRadius() const;
-    uint8              getRequirements() const;
-    uint8              getFlag() const;
-    const std::string& getContentTag();
-    float              getRange() const;
-    uint32             getPrimaryTargetID() const;
-    auto               getFourCC(bool interrupt = false) const -> FourCC;
-    bool               tookEffect() const; // returns true if the spell landed, not resisted or missed
-    bool               hasMPCost();        // checks if spell costs mp to use
-    bool               isHeal();           // is a heal spell
-    bool               isCure();           // is a Cure spell
-    bool               isDebuff();         // is a debuff spell
-    bool               isNa();             // is a -na spell
-    bool               isRaise();          // is a raise spell (e.g. Trust: Ferreous Coffin)
-    bool               canHitShadow();     // check if spell ignores shadows
-    auto               statusEffect() const -> Maybe<xi::StatusEffect>;
-    auto               statusEffectTier() const -> uint8;
+    auto getTotalTargets() const -> uint16;
+    auto getID() -> SpellID;
+    auto getJob(xi::Job JobID) -> uint8;
+    auto getMPCost() const -> uint16;
+    auto getCastTime() const -> timer::duration;
+    auto getRecastTime() const -> timer::duration;
+    auto getValidTarget() const -> xi::TargetType;
+    auto getAnimationID() const -> ActionAnimation;
+    auto getAnimationTime() const -> timer::duration;
+    auto getSpellGroup() const -> SPELLGROUP;
+    auto getSpellFamily() -> SPELLFAMILY;
+    auto getSkillType() const -> xi::SkillType;
+    auto getZoneMisc() const -> xi::ZoneMisc;
+    auto getAOE() const -> uint8;
+    auto getBase() const -> uint16;
+    auto getElement() const -> uint16;
+    auto getMultiplier() const -> float;
+    auto getMessage() const -> xi::MsgBasic;
+    auto getMagicBurstMessage() const -> xi::MsgBasic;
+    auto getCE() const -> int32;
+    auto getVE() const -> int32;
+    auto getModifiedRecast() const -> timer::duration;
+    auto getRadius() const -> float;
+    auto getRequirements() const -> uint8;
+    auto getFlag() const -> uint8;
+    auto getContentTag() -> const std::string&;
+    auto getRange() const -> float;
+    auto getPrimaryTargetID() const -> uint32;
+    auto getFourCC(bool interrupt = false) const -> FourCC;
+    auto tookEffect() const -> bool; // returns true if the spell landed, not resisted or missed
+    auto hasMPCost() -> bool;        // checks if spell costs mp to use
+    auto isHeal() -> bool;           // is a heal spell
+    auto isCure() -> bool;           // is a Cure spell
+    auto isDebuff() -> bool;         // is a debuff spell
+    auto isNa() -> bool;             // is a -na spell
+    auto isRaise() -> bool;          // is a raise spell (e.g. Trust: Ferreous Coffin)
+    auto canHitShadow() -> bool;     // check if spell ignores shadows
+    auto statusEffect() const -> Maybe<xi::StatusEffect>;
+    auto statusEffectTier() const -> uint8;
 
     void setRadius(float radius);
     void setTotalTargets(uint16 total);
@@ -1229,7 +1231,7 @@ public:
     void setMPCost(uint16 MP);
     void setCastTime(timer::duration CastTime);
     void setRecastTime(timer::duration RecastTime);
-    void setValidTarget(uint16 ValidTarget);
+    void setValidTarget(xi::TargetType ValidTarget);
     void setAnimationID(uint16 AnimationID);
     void setAnimationTime(timer::duration AnimationTime);
     void setSpellGroup(SPELLGROUP SpellGroup);
@@ -1240,8 +1242,8 @@ public:
     void setBase(uint16 base);
     void setElement(uint16 element);
     void setMultiplier(float multiplier);
-    void setMessage(MsgBasic message);
-    void setMagicBurstMessage(MsgBasic message);
+    void setMessage(xi::MsgBasic message);
+    void setMagicBurstMessage(xi::MsgBasic message);
     auto getModifier() const -> ActionModifier;
     void setModifier(ActionModifier modifier); // set Spell modifier message, MUST reset the modifier on use otherwise it will be stale
     auto isCritical() const -> bool;
@@ -1258,12 +1260,14 @@ public:
     void setStatusEffect(Maybe<xi::StatusEffect> statusEffect);
     void setStatusEffectTier(uint8 tier);
 
-    const std::string& getName();
-    void               setName(const std::string& name);
+    auto getName() -> const std::string&;
+    void setName(const std::string& name);
 
 protected:
-    CSpell(const CSpell&)            = default;
-    CSpell& operator=(const CSpell&) = default;
+    CSpell(const CSpell&)                    = default;
+    auto operator=(const CSpell&) -> CSpell& = default;
+    CSpell(CSpell&&)                         = default;
+    auto operator=(CSpell&&) -> CSpell&      = default;
 
 private:
     SpellID                        m_ID;                // spell id
@@ -1278,7 +1282,7 @@ private:
     uint16                         m_totalTargets{};
     uint16                         m_mpCost{};                        // mpCost/itemId for ninjitsu tool
     std::array<uint8, MAX_JOBTYPE> m_job{};                           // job
-    uint16                         m_ValidTarget{};                   // target pc/npc/both
+    xi::TargetType                 m_ValidTarget{};                   // target pc/npc/both
     SPELLGROUP                     m_spellGroup{ SPELLGROUP_NONE };   // spellgroup
     SPELLFAMILY                    m_spellFamily{ SPELLFAMILY_NONE }; // spell family
     xi::ZoneMisc                   m_zoneMisc{};                      // spellcasting conditions
@@ -1286,8 +1290,8 @@ private:
     uint16                         m_base{};                          // spell base damage
     float                          m_multiplier{};                    // multiplier for upper tier spells
     uint16                         m_element{};                       // element of spell
-    MsgBasic                       m_message{};                       // message id
-    MsgBasic                       m_MagicBurstMessage{};             // Message used for magic bursts.
+    xi::MsgBasic                   m_message{};                       // message id
+    xi::MsgBasic                   m_MagicBurstMessage{};             // Message used for magic bursts.
     ActionModifier                 m_MessageModifier{};               // Message modifier, "Cover!", "Resist!" or "Immunobreak!"
     bool                           critical_{};                       // transient critical hit flag for action packets
     int32                          m_CE{};                            // cumulative enmity of spell
@@ -1307,11 +1311,11 @@ namespace spell
 
 void LoadSpellList();
 
-CSpell* GetSpellByMonsterSkillId(uint16 SkillID);
-CSpell* GetSpell(SpellID SpellID);
-bool    CanUseSpell(CBattleEntity* PCaster, SpellID SpellID);
-bool    CanUseSpell(CBattleEntity* PCaster, CSpell* PSpell);
-bool    CanUseSpellWith(SpellID spellId, xi::Job job, uint8 level);
+auto GetSpellByMonsterSkillId(uint16 SkillID) -> CSpell*;
+auto GetSpell(SpellID SpellID) -> CSpell*;
+auto CanUseSpell(CBattleEntity* PCaster, SpellID SpellID) -> bool;
+auto CanUseSpell(CBattleEntity* PCaster, CSpell* PSpell) -> bool;
+auto CanUseSpellWith(SpellID spellId, xi::Job job, uint8 level) -> bool;
 
 auto lookupIdByName(std::string_view name) -> Maybe<SpellID>;
 

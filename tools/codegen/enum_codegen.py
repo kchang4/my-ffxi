@@ -1,7 +1,14 @@
+import copy
 from pathlib import Path
 from typing import Any
 
 from ruamel.yaml import YAML
+
+try:
+    import yaml
+    from yaml import CSafeLoader
+except ImportError:
+    CSafeLoader = None
 
 from .common import (
     CASE_FNS,
@@ -17,18 +24,31 @@ from .common import (
 YAML_LOADER = YAML(typ="safe")
 
 
-def render_header(*, source_name: str, cls_name: str, underlying: str, is_flags: bool, case: str, values: dict[str, int]) -> str:
+def load_yaml(path: Path) -> Any:
+    """PyYAML's C loader when present: ruamel's pure-Python one is many times slower on large data files."""
+    if CSafeLoader is None:
+        with path.open(encoding="utf-8") as f:
+            return YAML_LOADER.load(f)
+    with path.open(encoding="utf-8") as f:
+        return yaml.load(f, Loader=CSafeLoader)
+
+
+def render_header(*, source_name: str, cls_name: str, underlying: str, is_flags: bool, case: str, none: bool, values: dict[str, int]) -> str:
     if case not in CASE_FNS:
         raise ValueError(f"unknown enum case {case!r}; expected one of {sorted(CASE_FNS)}")
+    if none and 0 in values.values():
+        raise ValueError(f"{cls_name}: cpp.none needs 0 to be free")
     cpp_names = {name: CASE_FNS[case](name) for name in values}
+    none_name = CASE_FNS[case]("none") if none else None
     return ENV.get_template("enum.h.j2").render(
         source_name=source_name,
         cls_name=cls_name,
         underlying=underlying,
         is_flags=is_flags,
+        none_name=none_name,
         values=values,
         cpp_names=cpp_names,
-        enum_width=max(len(cpp_name) for cpp_name in cpp_names.values()),
+        enum_width=max(len(cpp_name) for cpp_name in [*cpp_names.values(), none_name or ""]),
         quote_width=max(len(name) for name in values) + 2,
     )
 
@@ -36,9 +56,11 @@ def render_header(*, source_name: str, cls_name: str, underlying: str, is_flags:
 def render_lua(*, source_name: str, lua_table: str, is_flags: bool, values: dict[str, int]) -> str:
     """Identifiers are the YAML key uppercased: `no_erase` -> `NO_ERASE`."""
     lua_names = {name: name.upper() for name in values}
+    parts = lua_table.split(".")
     return ENV.get_template("enum.lua.j2").render(
         source_name=source_name,
         lua_table=lua_table,
+        lua_parents=[".".join(parts[:depth]) for depth in range(1, len(parts))],
         is_flags=is_flags,
         values=values,
         lua_names=lua_names,
@@ -51,7 +73,7 @@ def lua_block(lua_meta: dict[str, Any] | None, source_name: str, is_flags: bool,
         return None
     table = lua_meta["table"]
     return {
-        "name": pascal_to_snake(table.removeprefix("xi.")),
+        "name": "_".join(pascal_to_snake(part) for part in table.removeprefix("xi.").split(".")),
         "content": render_lua(source_name=source_name, lua_table=table, is_flags=is_flags, values=values),
     }
 
@@ -79,6 +101,7 @@ def emit_pure_enum(yaml_path: Path) -> dict[str, Any]:
             underlying=cpp.get("underlying", "uint32_t"),
             is_flags=is_flags,
             case=cpp.get("case", "pascal"),
+            none=bool(cpp.get("none", False)),
             values=values,
         ),
         "lua": lua_block(meta.get("lua"), source_name, is_flags, values),
@@ -128,21 +151,17 @@ def module_copies(yaml_path: Path) -> list[Path]:
 
 def emit_table_enums(yaml_path: Path) -> list[dict[str, Any]]:
     """One entry per `meta.enum:` block. Members emit in id order."""
-    with yaml_path.open(encoding="utf-8") as f:
-        doc = YAML_LOADER.load(f)
-
-    for module_path in module_copies(yaml_path):
-        with module_path.open(encoding="utf-8") as f:
-            union_into(doc, YAML_LOADER.load(f))
-
-    if not isinstance(doc, dict):
+    core_doc = load_yaml(yaml_path)
+    if not isinstance(core_doc, dict):
         return []
+
+    doc = copy.deepcopy(core_doc) if module_copies(yaml_path) else core_doc
+    for module_path in module_copies(yaml_path):
+        union_into(doc, load_yaml(module_path))
+
     meta_enum = (doc.get("meta") or {}).get("enum")
     if not meta_enum:
         return []
-
-    with yaml_path.open(encoding="utf-8") as f:
-        core_doc = YAML_LOADER.load(f)
 
     source_name = str(yaml_path.relative_to(ENUMS_DIR.parents[1])).replace("\\", "/")
     out: list[dict[str, Any]] = []
@@ -160,8 +179,14 @@ def emit_table_enums(yaml_path: Path) -> list[dict[str, Any]]:
                                      f"(ids {values[key]} and {value}); keys must be unique across the tree")
                 values[key] = value
 
+        # Values the section cannot hold, e.g. `none: 0` for a table whose ids start at 1.
+        for key, value in (block.get("values") or {}).items():
+            if key in values:
+                raise ValueError(f"{yaml_path}: meta enum value '{key}' is also an entry in '{path}'")
+            values[key] = int(value)
+
         # Names this file defines, before any module is folded in.
-        own: dict[str, int] = {}
+        own: dict[str, int] = dict(block.get("values") or {})
         for section in resolve_sections(core_doc, path):
             own.update(derive_values(yaml_path, section, block.get("name_from")))
 
@@ -190,6 +215,7 @@ def emit_table_enums(yaml_path: Path) -> list[dict[str, Any]]:
                 underlying=cpp.get("underlying", "uint32_t"),
                 is_flags=False,
                 case=cpp.get("case", "pascal"),
+                none=bool(cpp.get("none", False)),
                 values=values,
             ),
             "lua": lua_block(block.get("lua"), source_name, False, values),

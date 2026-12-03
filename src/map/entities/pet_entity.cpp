@@ -69,17 +69,17 @@ CPetEntity::~CPetEntity()
     TracyZoneScoped;
 }
 
-uint32 CPetEntity::petID() const
+auto CPetEntity::petID() const -> uint32
 {
     return petID_;
 }
 
-PET_TYPE CPetEntity::getPetType() const
+auto CPetEntity::getPetType() const -> PET_TYPE
 {
     return m_PetType;
 }
 
-uint8 CPetEntity::getSpawnLevel()
+auto CPetEntity::getSpawnLevel() const -> uint8
 {
     return m_spawnLevel;
 }
@@ -89,12 +89,12 @@ void CPetEntity::setSpawnLevel(uint8 level)
     m_spawnLevel = level;
 }
 
-bool CPetEntity::isBstPet() const
+auto CPetEntity::isBstPet() const -> bool
 {
     return getPetType() == PET_TYPE::JUG_PET || objtype == TYPE_MOB;
 }
 
-timer::time_point CPetEntity::getJugSpawnTime()
+auto CPetEntity::getJugSpawnTime() -> timer::time_point
 {
     if (m_PetType != PET_TYPE::JUG_PET)
     {
@@ -115,7 +115,7 @@ void CPetEntity::setJugSpawnTime(timer::time_point spawnTime)
     m_jugSpawnTime = spawnTime;
 }
 
-timer::duration CPetEntity::getJugDuration()
+auto CPetEntity::getJugDuration() -> timer::duration
 {
     if (m_PetType != PET_TYPE::JUG_PET)
     {
@@ -137,41 +137,32 @@ void CPetEntity::setJugDuration(timer::duration seconds)
     m_jugDuration = seconds;
 }
 
-const std::string CPetEntity::GetScriptName()
+auto CPetEntity::GetScriptName() const -> std::string
 {
     switch (getPetType())
     {
         case PET_TYPE::AVATAR:
             return "avatar";
-            break;
         case PET_TYPE::WYVERN:
             return "wyvern";
-            break;
         case PET_TYPE::JUG_PET:
             return "jug";
-            break;
         case PET_TYPE::CHARMED_MOB:
             return "charmed";
-            break;
         case PET_TYPE::AUTOMATON:
             return "automaton";
-            break;
         case PET_TYPE::ADVENTURING_FELLOW:
             return "fellow";
-            break;
         case PET_TYPE::CHOCOBO:
             return "chocobo";
-            break;
         case PET_TYPE::LUOPAN:
             return "luopan";
-            break;
         default:
             return "";
-            break;
     }
 }
 
-WYVERN_TYPE CPetEntity::getWyvernType()
+auto CPetEntity::getWyvernType() -> WYVERN_TYPE
 {
     if (PMaster == nullptr)
     {
@@ -202,8 +193,6 @@ WYVERN_TYPE CPetEntity::getWyvernType()
         case xi::Job::RNG:
         case xi::Job::COR:
         case xi::Job::DNC:
-            return WYVERN_TYPE::OFFENSIVE;
-
         default:
             return WYVERN_TYPE::OFFENSIVE;
     };
@@ -211,6 +200,9 @@ WYVERN_TYPE CPetEntity::getWyvernType()
 
 void CPetEntity::PostTick()
 {
+    // CMobEntity::PostTick sends the same update and pet sync packets, but has no Disappear guard,
+    // so a despawning pet would keep sending updates.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::PostTick();
     timer::time_point now = timer::now();
     if (loc.zone && updatemask && status != xi::Status::Disappear && now > m_nextUpdateTimer)
@@ -249,8 +241,9 @@ void CPetEntity::Die()
 
     luautils::OnMobDeath(this, nullptr);
 
-    // NOTE: This is purposefully calling CBattleEntity's impl.
-    // TODO: Calling a grand-parent's impl. of an overrideden function is bad
+    // CMobEntity::Die runs battlefield and spawn slot deaths, exp, drops and the defeat message, and
+    // starts a 15 s death timer. Pets give no rewards and use the timer set above.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::Die();
     if (PMaster && PMaster->PPet == this && dynamic_cast<const CCharEntity*>(PMaster) != nullptr)
     {
@@ -260,7 +253,6 @@ void CPetEntity::Die()
 
 void CPetEntity::Spawn()
 {
-    // we need to skip CMobEntity's spawn because it calculates stats (and our stats are already calculated)
     if (PMaster && dynamic_cast<const CCharEntity*>(PMaster) != nullptr && m_EcoSystem == xi::Ecosystem::Elemental)
     {
         this->defaultMobMod(xi::MobMod::MagicDelay, 12);
@@ -273,8 +265,9 @@ void CPetEntity::Spawn()
         m_jugSpawnTime = timer::now();
     }
 
-    // NOTE: This is purposefully calling CBattleEntity's impl.
-    // TODO: Calling a grand-parent's impl. of an overridden function is bad
+    // CMobEntity::Spawn rolls a level, recalculates stats from mob data, moves to the spawn point and
+    // starts roaming. A pet's level and stats are set at summon, and it spawns next to its master.
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::Spawn();
     luautils::OnMobSpawn(this);
 }
@@ -338,9 +331,9 @@ void CPetEntity::OnAbility(CAbilityState& state, action_t& action)
             actionResult.messageID = PAbility->getMessage();
         }
 
-        if (actionResult.messageID == MsgBasic::None)
+        if (actionResult.messageID == xi::MsgBasic::None)
         {
-            actionResult.messageID = MsgBasic::UsesJobAbility;
+            actionResult.messageID = xi::MsgBasic::UsesJa;
         }
 
         actionResult.param = value;
@@ -359,16 +352,16 @@ void CPetEntity::OnAbility(CAbilityState& state, action_t& action)
     this->processActionEffectFlags(action);
 }
 
-bool CPetEntity::ValidTarget(CBattleEntity* PInitiator, uint16 targetFlags)
+auto CPetEntity::ValidTarget(CBattleEntity* PInitiator, xi::TargetType targetFlags) -> bool
 {
-    if (targetFlags & TARGET_PLAYER && PInitiator->allegiance == allegiance)
+    if ((targetFlags & xi::TargetType::Player) != xi::TargetType::None && PInitiator->allegiance == allegiance)
     {
         return false;
     }
     return CMobEntity::ValidTarget(PInitiator, targetFlags);
 }
 
-bool CPetEntity::CanAttack(CBattleEntity* PTarget, std::unique_ptr<CBasicPacket>& errMsg)
+auto CPetEntity::CanAttack(CBattleEntity* PTarget, std::unique_ptr<CBasicPacket>& errMsg) -> bool
 {
     // prevent pets from attacking mobs that the PC master does not own
     if (this->PMaster)
@@ -376,12 +369,16 @@ bool CPetEntity::CanAttack(CBattleEntity* PTarget, std::unique_ptr<CBasicPacket>
         auto* PChar = dynamic_cast<CCharEntity*>(this->PMaster);
         if (PChar && !PChar->IsMobOwner(PTarget))
         {
-            errMsg = std::make_unique<GP_SERV_COMMAND_BATTLE_MESSAGE>(this, PTarget, 0, 0, MsgBasic::AlreadyClaimed);
+            errMsg = std::make_unique<GP_SERV_COMMAND_BATTLE_MESSAGE>(this, PTarget, 0, 0, xi::MsgBasic::AlreadyClaimed);
             PAI->Disengage();
             return false;
         }
     }
 
+    // CMobEntity::CanAttack repeats the claim check above, then adds the AttackSkillList reach, the
+    // navmesh detour refusal and the line-of-sight check. Pets keep the plain melee range check.
+    // TODO: Should pets get the detour and line-of-sight checks too?
+    // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     return CBattleEntity::CanAttack(PTarget, errMsg);
 }
 
@@ -402,7 +399,7 @@ void CPetEntity::OnPetSkillFinished(CPetSkillState& state, action_t& action)
     uint8 findFlags = 0;
 
     // Mob buff abilities also hit monster's pets
-    if (PSkill->getValidTargets() & TARGET_SELF)
+    if ((PSkill->getValidTargets() & xi::TargetType::Self) != xi::TargetType::None)
     {
         findFlags |= FINDFLAGS_PET;
         // skill can target self and is aoe, add itself to targetfind first
@@ -412,12 +409,12 @@ void CPetEntity::OnPetSkillFinished(CPetSkillState& state, action_t& action)
         }
     }
 
-    if ((PSkill->getValidTargets() & TARGET_IGNORE_BATTLEID) == TARGET_IGNORE_BATTLEID)
+    if ((PSkill->getValidTargets() & xi::TargetType::IgnoreBattleid) == xi::TargetType::IgnoreBattleid)
     {
         findFlags |= FINDFLAGS_IGNORE_BATTLEID;
     }
 
-    if ((PSkill->getValidTargets() & TARGET_PLAYER_DEAD) == TARGET_PLAYER_DEAD)
+    if ((PSkill->getValidTargets() & xi::TargetType::PlayerDead) == xi::TargetType::PlayerDead)
     {
         findFlags |= FINDFLAGS_DEAD;
     }
@@ -459,7 +456,7 @@ void CPetEntity::OnPetSkillFinished(CPetSkillState& state, action_t& action)
             PAI->TargetFind->findSingleTarget(PTarget, findFlags, PSkill->getValidTargets());
             // special jug pet skills that affect pet and owner: non-aoe-skill, primary target is the pet, and targetflag includes "actor's party"
             // If we didn't filter on pet type, skills like healing ruby would fit the condition
-            if (this->getPetType() == PET_TYPE::JUG_PET && this->PMaster != nullptr && PTarget == this && PSkill->getValidTargets() & TARGET_PLAYER_PARTY)
+            if (this->getPetType() == PET_TYPE::JUG_PET && this->PMaster != nullptr && PTarget == this && (PSkill->getValidTargets() & xi::TargetType::PlayerParty) != xi::TargetType::None)
             {
                 // addEntity does not handle range checking
                 if (PAI->TargetFind->isWithinRange(&this->PMaster->loc.p, PSkill->getRadius()))
@@ -499,8 +496,8 @@ void CPetEntity::OnPetSkillFinished(CPetSkillState& state, action_t& action)
     PSkill->setHP(health.hp);
     PSkill->setHPP(GetHPP());
 
-    MsgBasic msg            = MsgBasic::None;
-    MsgBasic defaultMessage = PSkill->getMsg();
+    xi::MsgBasic msg            = xi::MsgBasic::None;
+    xi::MsgBasic defaultMessage = PSkill->getMsg();
 
     bool first{ true };
     for (auto&& PTargetFound : PAI->TargetFind->m_targets)
@@ -526,7 +523,7 @@ void CPetEntity::OnPetSkillFinished(CPetSkillState& state, action_t& action)
         }
 
         // primary target will have msg == 0
-        if (msg == MsgBasic::None)
+        if (msg == xi::MsgBasic::None)
         {
             msg = PSkill->getMsg();
         }
@@ -540,8 +537,8 @@ void CPetEntity::OnPetSkillFinished(CPetSkillState& state, action_t& action)
         if (damage < 0)
         {
             // TODO: verify this message does/does not vary depending on mob/avatar/automaton use
-            //       furthermore, this likely needs to be PSkill->setMsg(MsgBasic::SkillRecoversHP) and happen before the above code
-            msg = MsgBasic::SkillRecoversHP;
+            //       furthermore, this likely needs to be PSkill->setMsg(xi::MsgBasic::SkillRecoversHp) and happen before the above code
+            msg = xi::MsgBasic::SkillRecoversHp;
             actionResult.recordDamage(attack_outcome_t{
                 .atkType = xi::AttackType::Physical,
                 .damage  = std::clamp(-damage, 0, PTargetFound->GetMaxHP() - PTargetFound->health.hp),

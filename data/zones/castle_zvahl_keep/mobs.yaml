@@ -8,6 +8,7 @@ templates:
     type:          [notorious]
     spell_list_id: 21
     skill_list_id: 169
+    title:         hellsbane
     attributes:
       combat:
         skill: great_katana
@@ -27,6 +28,8 @@ templates:
         respawn: 960
       stats:
         hp: 7300
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: common
@@ -43,6 +46,7 @@ templates:
     species:       kindred
     type:          [notorious]
     skill_list_id: 169
+    title:         hellsbane
     attributes:
       combat:
         skill: great_sword
@@ -62,6 +66,8 @@ templates:
         respawn: 960
       stats:
         hp: 8100
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: common
@@ -77,6 +83,7 @@ templates:
     type:          [notorious]
     spell_list_id: 5
     skill_list_id: 169
+    title:         hellsbane
     attributes:
       combat:
         skill: axe
@@ -97,6 +104,8 @@ templates:
         respawn: 960
       stats:
         hp: 7800
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: very_common
@@ -169,6 +178,8 @@ templates:
         links:      true
       spawn:
         respawn: 960
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -204,6 +215,8 @@ templates:
         links:      true
       spawn:
         respawn: 960
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -235,6 +248,8 @@ templates:
         links:      true
       spawn:
         respawn: 960
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -266,6 +281,8 @@ templates:
         links:      true
       spawn:
         respawn: 960
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1316,6 +1333,7 @@ templates:
     type:          [notorious]
     spell_list_id: 31
     skill_list_id: 169
+    title:         hellsbane
     attributes:
       combat:
         skill: great_sword
@@ -1334,6 +1352,8 @@ templates:
         respawn: 960
       stats:
         hp: 6700
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: common
@@ -2515,7 +2535,7 @@ spawns:
     level:    [52, 55]
   17440986:
     template: Baronet_Romwe
-    region:   region_87
+    region:   c_210
     level:    [68, 68]
   17440987:
     template: Deadly_Iris

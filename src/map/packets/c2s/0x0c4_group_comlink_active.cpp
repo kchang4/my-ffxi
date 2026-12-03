@@ -45,17 +45,17 @@ const auto createLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinkshe
     uint32_t       linkshellId    = 0;
     const uint16_t linkshellColor = (data.a << 12) | (data.b << 8) | (data.g << 4) | data.r;
 
-    char       DecodedName[DecodeStringLength] = {};
-    const auto encodedRawName                  = asStringFromUntrustedSource(data.sComLinkName, sizeof(data.sComLinkName));
+    char DecodedName[DecodeStringLength] = {};
+    // A packed name can hold a zero byte mid-name, so read the whole field.
+    const auto encodedRawName = std::string(reinterpret_cast<const char*>(data.sComLinkName), sizeof(data.sComLinkName));
 
     DecodeStringLinkshell(encodedRawName, DecodedName);
 
-    const auto safeName = db::escapeString(DecodedName);
-    linkshellId         = linkshell::RegisterNewLinkshell(safeName, linkshellColor);
+    linkshellId = linkshell::RegisterNewLinkshell(DecodedName, linkshellColor);
 
     if (linkshellId != 0)
     {
-        PChar->getStorage(data.Category)->RemoveItem(data.ItemIndex);
+        PChar->getStorage(static_cast<xi::Container>(data.Category))->RemoveItem(data.ItemIndex);
         PItemLinkshell = nullptr;
 
         auto PItem = xi::items::spawn(ITEMID::LINKSHELL);
@@ -66,21 +66,21 @@ const auto createLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinkshe
 
         PItemLinkshell = static_cast<CItemLinkshell*>(PItem.get());
         PItemLinkshell->setQuantity(1);
-        PChar->getStorage(data.Category)->InsertItem(std::move(PItem), data.ItemIndex);
+        PChar->getStorage(static_cast<xi::Container>(data.Category))->InsertItem(std::move(PItem), data.ItemIndex);
         PItemLinkshell->SetLSID(linkshellId);
         PItemLinkshell->SetLSType(LSTYPE_LINKSHELL);
         PItemLinkshell->setSignature(DecodedName);
         PItemLinkshell->SetLSColor(linkshellColor);
 
         const auto rset = db::preparedStmt("UPDATE char_inventory SET signature = ?, extra = ?, itemId = 513 WHERE charid = ? AND location = ? AND slot = ? LIMIT 1",
-                                           safeName,
+                                           DecodedName,
                                            PItemLinkshell->m_extra,
                                            PChar->id,
                                            data.Category,
                                            data.ItemIndex);
         if (rset && rset->rowsAffected())
         {
-            PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<CONTAINER_ID>(data.Category), data.ItemIndex);
+            PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<xi::Container>(data.Category), data.ItemIndex);
         }
     }
     else
@@ -119,7 +119,7 @@ const auto equipLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinkshel
                          PItemLinkshell->getLocationID(),
                          PItemLinkshell->getSlotID());
 
-        PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<CONTAINER_ID>(PItemLinkshell->getLocationID()), PItemLinkshell->getSlotID());
+        PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<xi::Container>(PItemLinkshell->getLocationID()), PItemLinkshell->getSlotID());
         PChar->pushPacket<GP_SERV_COMMAND_ITEM_SAME>(PChar);
         PChar->pushPacket<GP_SERV_COMMAND_MESSAGE>(MsgStd::LinkshellNoLongerExists);
 
@@ -164,7 +164,7 @@ const auto equipLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinkshel
     charutils::SaveCharEquip(PChar);
 
     PChar->pushPacket<GP_SERV_COMMAND_GROUP_COMLINK>(PChar, data.LinkshellId);
-    PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<CONTAINER_ID>(data.Category), data.ItemIndex);
+    PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<xi::Container>(data.Category), data.ItemIndex);
 };
 
 const auto unequipLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinkshell, const GP_CLI_COMMAND_GROUP_COMLINK_ACTIVE& data)
@@ -181,7 +181,7 @@ const auto unequipLinkshell = [](CCharEntity* PChar, CItemLinkshell* PItemLinksh
     charutils::SaveCharEquip(PChar);
 
     PChar->pushPacket<GP_SERV_COMMAND_GROUP_COMLINK>(PChar, data.LinkshellId);
-    PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<CONTAINER_ID>(data.Category), data.ItemIndex);
+    PChar->pushPacket<GP_SERV_COMMAND_ITEM_ATTR>(PItemLinkshell, static_cast<xi::Container>(data.Category), data.ItemIndex);
 };
 
 } // namespace
@@ -201,7 +201,7 @@ auto GP_CLI_COMMAND_GROUP_COMLINK_ACTIVE::validate(MapSession* PSession, const C
 
 void GP_CLI_COMMAND_GROUP_COMLINK_ACTIVE::process(MapSession* PSession, CCharEntity* PChar) const
 {
-    auto* PItemLinkshell = static_cast<CItemLinkshell*>(PChar->getStorage(this->Category)->GetItem(this->ItemIndex));
+    auto* PItemLinkshell = static_cast<CItemLinkshell*>(PChar->getStorage(static_cast<xi::Container>(this->Category))->GetItem(this->ItemIndex));
 
     if (!PItemLinkshell || !PItemLinkshell->isType(ITEM_LINKSHELL))
     {

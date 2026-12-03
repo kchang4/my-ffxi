@@ -42,6 +42,7 @@ templates:
     type:          [notorious]
     spell_list_id: 108
     skill_list_id: 35
+    title:         nightmare_awakener
     attributes:
       combat:
         skill: staff
@@ -77,6 +78,7 @@ templates:
     type:          [notorious]
     spell_list_id: 107
     skill_list_id: 35
+    title:         nightmare_awakener
     attributes:
       combat:
         skill: staff
@@ -112,6 +114,7 @@ templates:
     type:          [notorious]
     spell_list_id: 106
     skill_list_id: 35
+    title:         nightmare_awakener
     attributes:
       combat:
         skill: scythe
@@ -271,6 +274,7 @@ templates:
     species:       diabolos
     type:          [notorious]
     skill_list_id: 35
+    title:         nightmare_awakener
     attributes:
       combat:
         skill: great_axe
@@ -1122,6 +1126,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1156,6 +1162,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1192,6 +1200,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1228,6 +1238,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1262,6 +1274,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1296,6 +1310,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1333,6 +1349,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1368,6 +1386,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1402,6 +1422,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1437,6 +1459,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1472,6 +1496,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1508,6 +1534,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1542,6 +1570,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1575,6 +1605,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1610,6 +1642,8 @@ templates:
         respawn: 300
       stats:
         hp: 5500
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1765,6 +1799,8 @@ templates:
         int: a
         mnd: a
         chr: a
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: very_rare

@@ -545,10 +545,9 @@ local function applyCorsairEffect(caster, target, abilityId, power, subPower)
     local addSlot     = nil
     local addSilent   = true
 
-    -- Upgrading an existing roll: Preserve the existing effect's slot and remaining duration.
+    -- Upgrading an existing roll: Preserve the existing effect's slot
     if upgradeEffect then
         target:delStatusEffectSilent(effectId)
-        addDuration = math.floor(upgradeEffect:getTimeRemaining() / 1000)
         addSlot     = upgradeEffect:getEffectSlot()
 
     -- New roll when there is a free slot: Use the lowest available slot and the full duration.
@@ -817,21 +816,21 @@ xi.job_utils.corsair.applyRoll = function(caster, target, inAbility, total, isDo
     -- Handle messages: Bust.
     elseif total > 11 then
         if caster:getID() == target:getID() then
-            currentAbility:setMsg(xi.msg.basic.DOUBLEUP_BUST)     -- bust message for the COR rolling
+            currentAbility:setMsg(xi.msg.basic.DOUBLE_UP_BUST)     -- bust message for the COR rolling
         else
-            currentAbility:setMsg(xi.msg.basic.DOUBLEUP_BUST_SUB) -- bust message for the target getting the roll
+            currentAbility:setMsg(xi.msg.basic.DOUBLE_UP_BUST_SUB) -- bust message for the target getting the roll
         end
 
     -- Handle messages: Success
     else
         if caster:getID() == target:getID() then
             if isDoubleup then
-                currentAbility:setMsg(xi.msg.basic.DOUBLEUP)      -- success on doubleup for COR has different message than from just using Phantom Roll
+                currentAbility:setMsg(xi.msg.basic.DOUBLE_UP)      -- success on doubleup for COR has different message than from just using Phantom Roll
             else
                 currentAbility:setMsg(xi.msg.basic.ROLL_MAIN)     -- success message for the COR rolling the first time
             end
         else
-            currentAbility:setMsg(xi.msg.basic.ROLL_SUB)          -- message for the target getting the roll. Always the same, even if it's the COR's first roll.
+            currentAbility:setMsg(xi.msg.basic.RECEIVES_EFFECT_ABILITY)          -- message for the target getting the roll. Always the same, even if it's the COR's first roll.
         end
     end
 
@@ -904,8 +903,8 @@ xi.job_utils.corsair.checkQuickDraw = function(player, ability)
     end
 
     if
-        not player:hasItem(data.cardAmmo, xi.inventoryLocation.INVENTORY) and
-        not player:hasItem(xi.item.TRUMP_CARD, xi.inventoryLocation.INVENTORY)
+        not player:hasItem(data.cardAmmo, xi.inv.INVENTORY) and
+        not player:hasItem(xi.item.TRUMP_CARD, xi.inv.INVENTORY)
     then
         return xi.msg.basic.CANNOT_PERFORM, 0
     end
@@ -927,7 +926,7 @@ xi.job_utils.corsair.useWildCard = function(caster, target, ability, action)
     local total = caster:getLocalVar('corsairRollTotal')
 
     caster:doWildCard(target, total)
-    ability:setMsg(xi.msg.basic.WILD_CARD_BASE + math.floor((total - 1) / 2) * 2)
+    ability:setMsg(xi.msg.basic.USES_ABILITY_RECHARGE + math.floor((total - 1) / 2) * 2)
     action:setAnimation(target:getID(), 132 + total - 1)
 
     return total
@@ -1024,12 +1023,15 @@ xi.job_utils.corsair.useElementalShot = function(actor, target, ability, action)
     target:updateClaim(actor)
 
     -- Calculate resist rate.
+    -- +75~ bonus macc on both COR main and COR sub relative to Marksmanship
+    -- dSTAT is confirmed AGI vs AGI
     local params =
     {
         skillType      = xi.skill.MARKSMANSHIP,
         magicalElement = data.element,
         actorStat      = xi.mod.AGI,
-        bonusAcc       = actor:getMerit(xi.merit.QUICK_DRAW_ACCURACY) + actor:getMod(xi.mod.QUICK_DRAW_MACC),
+        targetStat     = xi.mod.AGI,
+        bonusAcc       = 75 + actor:getMerit(xi.merit.QUICK_DRAW_ACCURACY) + actor:getMod(xi.mod.QUICK_DRAW_MACC),
     }
     local resist   = xi.combat.magicHitRate.calculateResistRate(actor, target, params)
 
@@ -1144,17 +1146,10 @@ end
 
 -- TODO: Binding does not exist, implement this (old code remains)
 xi.job_utils.corsair.useCuttingCards = function(caster, target, ability, action)
-    if caster:getID() == target:getID() then
-        local roll = math.randomInt(1, 6)
+    local total = math.randomInt(1, 6)
 
-        caster:setLocalVar('corsairRollTotal', roll)
-        action:info(caster:getID(), roll)
-    end
-
-    local total = caster:getLocalVar('corsairRollTotal')
-
-    ability:setMsg(435 + math.floor((total - 1) / 2) * 2)
-    action:setAnimation(target:getID(), 132 + (total) - 1)
+    ability:setMsg(xi.msg.basic.USES_JA)
+    action:setAnimation(target:getID(), 320 + total)
 
     return total
 end

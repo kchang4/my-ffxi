@@ -30,27 +30,27 @@
 namespace
 {
 
-const auto validContainers = [](const CCharEntity* PChar) -> std::set<CONTAINER_ID>
+const auto validContainers = [](const CCharEntity* PChar) -> std::set<xi::Container>
 {
     // These are always available in both LSB and retail.
     std::set allowedContainers = {
-        LOC_INVENTORY,
-        LOC_WARDROBE,
-        LOC_WARDROBE2,
+        xi::Container::Inventory,
+        xi::Container::Wardrobe,
+        xi::Container::Wardrobe2,
     };
 
     // Global containers optionally unlockable
     const std::set unlockableContainers = {
-        LOC_WARDROBE3, // Always available in LSB but paid feature on retail.
-        LOC_WARDROBE4,
-        LOC_WARDROBE5,
-        LOC_WARDROBE6,
-        LOC_WARDROBE7,
-        LOC_WARDROBE8,
+        xi::Container::Wardrobe3, // Always available in LSB but paid feature on retail.
+        xi::Container::Wardrobe4,
+        xi::Container::Wardrobe5,
+        xi::Container::Wardrobe6,
+        xi::Container::Wardrobe7,
+        xi::Container::Wardrobe8,
     };
 
     const std::set additionalContainers = {
-        LOC_MOGSATCHEL, LOC_MOGSACK, LOC_MOGCASE
+        xi::Container::MogSatchel, xi::Container::MogSack, xi::Container::MogCase
     };
 
     for (const auto containerId : unlockableContainers)
@@ -83,7 +83,7 @@ auto GP_CLI_COMMAND_EQUIPSET_SET::validate(MapSession* PSession, const CCharEnti
 
     // JP wiki: a Monipulator cannot use /equipset.
     auto pv = PacketValidator(PChar)
-                  .blockedBy({ BlockedState::InEvent, BlockedState::AbnormalStatus, BlockedState::Monstrosity })
+                  .blockedBy({ BlockedState::InEvent, BlockedState::AbnormalStatus, BlockedState::Fishing, BlockedState::Monstrosity })
                   .range("Count", this->Count, 1, 16);
 
     if (this->Count <= 16)
@@ -93,7 +93,7 @@ auto GP_CLI_COMMAND_EQUIPSET_SET::validate(MapSession* PSession, const CCharEnti
             const auto& equipment = this->Equipment[i];
             pv
                 .oneOf<SLOTTYPE>(equipment.EquipKind)
-                .oneOf("equipment.Category", static_cast<CONTAINER_ID>(equipment.Category), allowedContainers);
+                .oneOf("equipment.Category", static_cast<xi::Container>(equipment.Category), allowedContainers);
         }
     }
 
@@ -111,7 +111,7 @@ void GP_CLI_COMMAND_EQUIPSET_SET::process(MapSession* PSession, CCharEntity* PCh
         for (uint8 i = 0; i < this->Count; i++)
         {
             const auto& equipment  = this->Equipment[i];
-            const auto* PContainer = PChar->getStorage(equipment.Category);
+            const auto* PContainer = PChar->getStorage(static_cast<xi::Container>(equipment.Category));
             const auto* PItem      = PContainer ? PContainer->GetItem(equipment.ItemIndex) : nullptr;
 
             if (charutils::providesOffJobEquip(PItem) != providerPass)
@@ -127,7 +127,7 @@ void GP_CLI_COMMAND_EQUIPSET_SET::process(MapSession* PSession, CCharEntity* PCh
 
             const auto  slot    = static_cast<SLOTTYPE>(equipment.EquipKind);
             const auto* PBefore = PChar->getEquip(slot);
-            charutils::EquipItem(PChar, equipment.ItemIndex, equipment.EquipKind, equipment.Category);
+            charutils::EquipItem(PChar, equipment.ItemIndex, equipment.EquipKind, static_cast<xi::Container>(equipment.Category));
             changed = changed || PChar->getEquip(slot) != PBefore;
         }
     }

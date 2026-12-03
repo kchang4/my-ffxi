@@ -101,7 +101,8 @@ templates:
       behaviors:
         aggressive: true
       mob_mods:
-        exp_bonus: 23
+        base_damage_multiplier: 150
+        exp_bonus:               23
       spawn:
         respawn: 960
     loot:
@@ -119,6 +120,7 @@ templates:
     species:       black_wyrm
     type:          [notorious]
     skill_list_id: 260
+    title:         fafnir_slayer
     attributes:
       combat:
         skill: scythe
@@ -181,6 +183,7 @@ templates:
     species:       black_wyrm
     type:          [notorious]
     skill_list_id: 263
+    title:         nidhogg_slayer
     attributes:
       combat:
         skill: scythe

@@ -23,8 +23,8 @@
 
 #include "common/logging.h"
 
+#include "data/enums/item_state.h"
 #include "entities/char_entity.h"
-#include "enums/item_state.h"
 #include "item_container.h"
 #include "items/item.h"
 #include "items/item_access.h"
@@ -67,14 +67,14 @@ auto BazaarPurchaseTransaction::start(CCharEntity* buyer, CCharEntity* seller, c
 // pay() and earn() claim the gil, so only the listing needs claiming here
 auto BazaarPurchaseTransaction::claimListing() -> bool
 {
-    auto* PListing = this->seller_->getStorage(LOC_INVENTORY)->GetItem(this->bazaarSlot_);
+    auto* PListing = this->seller_->getStorage(xi::Container::Inventory)->GetItem(this->bazaarSlot_);
     if (!PListing)
     {
         return false;
     }
 
     // a listed item is ItemState::Bazaar, which has to come off before it can be claimed
-    if (PListing->state() == ItemState::Bazaar && !xi::items::mark(PListing, ItemState::Free))
+    if (PListing->state() == xi::ItemState::Bazaar && !xi::items::mark(PListing, xi::ItemState::Free))
     {
         return false;
     }
@@ -90,13 +90,13 @@ void BazaarPurchaseTransaction::restoreDisplay()
     this->release(this->listing_);
 
     // looked up again because a full buyout leaves nothing to put back
-    auto* PRemaining = this->seller_->getStorage(LOC_INVENTORY)->GetItem(this->bazaarSlot_);
+    auto* PRemaining = this->seller_->getStorage(xi::Container::Inventory)->GetItem(this->bazaarSlot_);
     if (!PRemaining || PRemaining->getCharPrice() == 0)
     {
         return;
     }
 
-    if (!xi::items::mark(PRemaining, ItemState::Bazaar))
+    if (!xi::items::mark(PRemaining, xi::ItemState::Bazaar))
     {
         ShowWarningFmt("BazaarPurchaseTransaction: could not put item {} back on display for {}", PRemaining->getID(), this->seller_->getName());
     }
@@ -125,7 +125,7 @@ auto BazaarPurchaseTransaction::doCommit() -> bool
     clone->setQuantity(this->quantity_);
 
     // each step below records an undo, so a later failure unwinds the earlier ones
-    const auto delivered = this->give(this->buyer_, LOC_INVENTORY, std::move(clone));
+    const auto delivered = this->give(this->buyer_, xi::Container::Inventory, std::move(clone));
     if (!delivered)
     {
         return false;
@@ -149,7 +149,7 @@ auto BazaarPurchaseTransaction::doCommit() -> bool
         return false;
     }
 
-    if (!this->take(this->seller_, LOC_INVENTORY, this->bazaarSlot_, this->quantity_))
+    if (!this->take(this->seller_, xi::Container::Inventory, this->bazaarSlot_, this->quantity_))
     {
         ShowErrorFmt("BazaarPurchaseTransaction: {} kept item in slot {} after it was sold", this->seller_->getName(), this->bazaarSlot_);
         this->deliveredSlot_.reset();

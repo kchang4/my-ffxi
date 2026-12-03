@@ -378,6 +378,8 @@ templates:
         respawn: 300
       stats:
         hp: 1400
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: common
@@ -907,6 +909,8 @@ templates:
         aggressive: true
       spawn:
         respawn: 300
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: rare
@@ -1114,6 +1118,8 @@ templates:
         aggressive: true
       spawn:
         respawn: 300
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: very_common
@@ -1319,6 +1325,7 @@ templates:
     type:          [notorious]
     spell_list_id: 45
     skill_list_id: 1004
+    title:         simurgh_poacher
     attributes:
       combat:
         skill:    axe
@@ -1506,6 +1513,8 @@ templates:
         hitbox:         34
       spawn:
         type: [scripted]
+      mob_mods:
+        base_damage_multiplier: 150
 
   Urd:
     id:            7031
@@ -1544,6 +1553,7 @@ templates:
     type:          [notorious]
     spell_list_id: 453
     skill_list_id: 195
+    title:         verthandi_ensnarer
     attributes:
       combat:
         skill: staff
@@ -1818,6 +1828,7 @@ templates:
     type:          [notorious]
     spell_list_id: 454
     skill_list_id: 470
+    title:         yilbegan_hideflayer
     attributes:
       combat:
         skill: scythe

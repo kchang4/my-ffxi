@@ -19,17 +19,28 @@
 ===========================================================================
 */
 
+#include "common/enum_traits.h"
 #include "data/enums/detects.h"
+#include "data/enums/zone.h"
+#include "map/data/datasets/catalog.h"
 #include "map/data/datasets/ecosystems/dataset.h"
 #include "map/data/datasets/status_effects/dataset.h"
+#include "map/data/datasets/zones/mobs/dataset.h"
 #include "map/data/yaml/merge.h"
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
+#include <filesystem>
+#include <map>
+#include <set>
 #include <string>
+#include <tuple>
+#include <type_traits>
 #include <vector>
 
 using EcosystemsDataset   = xi::data::datasets::ecosystems::Dataset;
+using MobsDataset         = xi::data::datasets::zones::mobs::Dataset;
 using StatusEffectDataset = xi::data::datasets::status_effects::Dataset;
 
 TEST_CASE("data binding: modules keep sparse-map and list-replacement semantics", "[data][binding]")
@@ -80,6 +91,26 @@ ecosystems:
     CHECK(attributes.Element == xi::Element::Fire);
     CHECK(attributes.Detects == xi::Detects::Hearing);
     CHECK(attributes.Speed == 32);
+}
+
+TEST_CASE("data binding: zone patches preserve numeric mapping keys", "[data][binding]")
+{
+    const std::vector<std::string> modules{
+        "modules/era/data/abyssea/advanced_job_quest/zones/korroloka_tunnel/mobs.yaml"
+    };
+    const auto records = MobsDataset::decode(xi::data::loadMergedYaml("data/zones/korroloka_tunnel/mobs.yaml", modules));
+
+    for (const auto id : { 17486187U, 17486188U, 17486189U })
+    {
+        const auto patched = std::ranges::find(records.Spawns, id, &xi::data::MobSpawnData::Id);
+        REQUIRE(patched != records.Spawns.end());
+        CHECK(patched->MinLevel == 32);
+        CHECK(patched->MaxLevel == 32);
+    }
+
+    const auto& attributes = records.Templates.at("Korroloka_Leech").Attributes;
+    REQUIRE(attributes.Stats.has_value());
+    CHECK(attributes.Stats->HP == 900);
 }
 
 TEST_CASE("data binding: runtime decoding is strict", "[data][binding]")
@@ -282,4 +313,123 @@ ecosystems:
     CHECK(ranks.Eva == xi::StatRank::B);
     CHECK(ranks.Att == xi::StatRank::C);
     CHECK(ranks.Acc == xi::StatRank::D);
+}
+
+TEST_CASE("data binding: era zone patches load over core data", "[data][binding]")
+{
+    std::size_t files = 0;
+    for (const auto& entry : std::filesystem::recursive_directory_iterator("modules/era/data"))
+    {
+        const auto& path = entry.path();
+        if (!entry.is_regular_file() || path.parent_path().parent_path().filename() != "zones")
+        {
+            continue;
+        }
+
+        INFO(path.generic_string());
+        const auto zone     = path.parent_path().filename().string();
+        const auto corePath = "data/zones/" + zone + "/" + path.filename().string();
+        bool       known    = false;
+
+        xi::data::datasets::ZoneCatalog::forEach(
+            [&]<class Dataset>(std::type_identity<Dataset>)
+            {
+                if (path.stem().string() != Dataset::kDataPath)
+                {
+                    return;
+                }
+
+                known = true;
+                const std::vector<std::string> modules{ path.generic_string() };
+                const auto                     patched = Dataset::decode(xi::data::loadMergedYaml(corePath, modules));
+                if constexpr (requires { Dataset::verifyZone(patched, xi::ZoneId{}); })
+                {
+                    Dataset::verifyZone(patched, xi::data::EnumTraits<xi::ZoneId>::fromName(zone));
+                }
+            });
+
+        CHECK(known);
+        ++files;
+    }
+
+    REQUIRE(files > 0);
+}
+
+TEST_CASE("data binding: older era drop lists keep newer removals", "[data][binding]")
+{
+    // init.txt order, newest first. Drops lists replace whole, so a later folder's list must keep what an earlier one removed.
+    const std::vector<std::string> folders{ "tvr", "rov", "soa", "abyssea", "wotg" };
+
+    std::set<std::string> zones;
+    for (const auto& folder : folders)
+    {
+        for (const auto& entry : std::filesystem::directory_iterator("modules/era/data/" + folder + "/mob_droplist_removal/zones"))
+        {
+            zones.insert(entry.path().filename().string());
+        }
+    }
+
+    const auto sameRoll = [](const xi::data::LootRollData& a, const xi::data::LootRollData& b)
+    {
+        return std::tie(a.Chance, a.Item, a.OneOf) == std::tie(b.Chance, b.Item, b.OneOf);
+    };
+
+    std::size_t shared = 0;
+    for (const auto& zone : zones)
+    {
+        const auto corePath = "data/zones/" + zone + "/mobs.yaml";
+        const auto core     = MobsDataset::decode(xi::data::loadMergedYaml(corePath, {}));
+
+        const auto zoneFile = "/mob_droplist_removal/zones/" + zone + "/mobs.yaml";
+
+        std::map<std::string, std::vector<std::vector<xi::data::LootRollData>>> lists;
+        for (const auto& folder : folders)
+        {
+            const auto path = std::string("modules/era/data/").append(folder).append(zoneFile);
+            if (!std::filesystem::exists(path))
+            {
+                continue;
+            }
+
+            const std::vector<std::string> modules{ path };
+            const auto                     patched = MobsDataset::decode(xi::data::loadMergedYaml(corePath, modules));
+            for (const auto& [name, tpl] : patched.Templates)
+            {
+                const auto& drops = tpl.Loot.Drops;
+                if (!std::ranges::equal(drops, core.Templates.at(name).Loot.Drops, sameRoll))
+                {
+                    lists[name].push_back(drops);
+                }
+            }
+        }
+
+        for (const auto& [name, versions] : lists)
+        {
+            if (versions.size() < 2)
+            {
+                continue;
+            }
+
+            INFO(zone << " " << name);
+            ++shared;
+            for (std::size_t i = 1; i < versions.size(); ++i)
+            {
+                const auto& newer = versions[i - 1];
+                const auto& older = versions[i];
+
+                std::size_t next = 0;
+                for (const auto& roll : newer)
+                {
+                    if (next < older.size() && sameRoll(roll, older[next]))
+                    {
+                        ++next;
+                    }
+                }
+
+                CHECK(next == older.size());
+            }
+        }
+    }
+
+    REQUIRE(shared > 0);
 }

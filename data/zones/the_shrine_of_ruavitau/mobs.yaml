@@ -145,6 +145,8 @@ templates:
         aggressive: true
       spawn:
         respawn: 300
+      mob_mods:
+        base_damage_multiplier: 150
     loot:
       drops:
         - chance: common
@@ -178,7 +180,8 @@ templates:
       behaviors:
         aggressive: true
       mob_mods:
-        sight_range: 4
+        base_damage_multiplier: 150
+        sight_range:              4
       spawn:
         respawn: 300
     loot:
@@ -582,6 +585,7 @@ templates:
     type:          [notorious]
     spell_list_id: 23
     skill_list_id: 281
+    title:         kirin_captivator
     attributes:
       combat:
         skill: scythe
@@ -979,7 +983,8 @@ templates:
       behaviors:
         aggressive: true
       mob_mods:
-        sight_range: 4
+        base_damage_multiplier: 150
+        sight_range:              4
       spawn:
         type: [scripted]
       stats:

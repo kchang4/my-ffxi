@@ -22,6 +22,7 @@
 #include "battle_entity.h"
 
 #include <algorithm>
+#include <set>
 
 #include "enums/four_cc.h"
 
@@ -45,6 +46,7 @@
 #include "attack.h"
 #include "attackround.h"
 #include "data/enums/mob_mod.h"
+#include "entities/automaton_entity.h"
 #include "entities/char_entity.h"
 #include "entities/pet_entity.h"
 #include "items/item_weapon.h"
@@ -73,26 +75,14 @@ CBattleEntity::CBattleEntity()
     TracyZoneScoped;
 
     m_OwnerID.clean();
-    m_mlvl = 0;
-    m_slvl = 0;
-
-    m_mjob = xi::Job::WAR;
-    m_sjob = xi::Job::WAR;
-
-    m_magicEvasion = 0;
 
     m_Weapons[SLOT_MAIN]   = nullptr;
     m_Weapons[SLOT_SUB]    = nullptr;
     m_Weapons[SLOT_RANGED] = nullptr;
     m_Weapons[SLOT_AMMO]   = nullptr;
-    m_dualWield            = false;
 
     std::memset(&health, 0, sizeof(health));
     health.maxhp = 1;
-
-    PPet    = nullptr;
-    PParty  = nullptr;
-    PMaster = nullptr;
 
     StatusEffectContainer = std::make_unique<CStatusEffectContainer>(this);
     PRecastContainer      = std::make_unique<CRecastContainer>(this);
@@ -103,12 +93,6 @@ CBattleEntity::CBattleEntity()
     m_modStat[xi::Mod::HTH_SDT]    = 0;
     m_modStat[xi::Mod::IMPACT_SDT] = 0;
 
-    m_Immunity   = xi::Immunity::None;
-    isCharmed    = false;
-    m_unkillable = false;
-
-    m_DeathType = DEATH_TYPE::NONE;
-
     BattleHistory.lastHitTaken_atkType = xi::AttackType::None;
 }
 
@@ -117,7 +101,7 @@ CBattleEntity::~CBattleEntity()
     TracyZoneScoped;
 }
 
-bool CBattleEntity::IsDualWielding()
+auto CBattleEntity::IsDualWielding() -> bool
 {
     if (objtype == TYPE_MOB)
     {
@@ -132,12 +116,12 @@ auto CBattleEntity::isDead() const -> bool
     return (health.hp <= 0 || status == xi::Status::Disappear || PAI->IsCurrentState<CDeathState>() || PAI->IsCurrentState<CDespawnState>());
 }
 
-bool CBattleEntity::isAlive()
+auto CBattleEntity::isAlive() const -> bool
 {
     return !isDead();
 }
 
-bool CBattleEntity::isFullyHealed()
+auto CBattleEntity::isFullyHealed() const -> bool
 {
     if (isAlive())
     {
@@ -149,7 +133,7 @@ bool CBattleEntity::isFullyHealed()
     return false;
 }
 
-bool CBattleEntity::isInDynamis()
+auto CBattleEntity::isInDynamis() -> bool
 {
     auto* PZone = loc.zone == nullptr ? zoneutils::GetZone(loc.destination) : loc.zone;
     if (PZone)
@@ -159,17 +143,17 @@ bool CBattleEntity::isInDynamis()
     return false;
 }
 
-bool CBattleEntity::isInAssault()
+auto CBattleEntity::isInAssault() -> bool
 {
     if (loc.zone != nullptr)
     {
         return (loc.zone->GetTypeMask() & xi::ZoneType::Instanced) != xi::ZoneType::Unknown &&
-               (loc.zone->GetRegionID() >= REGION_TYPE::WEST_AHT_URHGAN && loc.zone->GetRegionID() <= REGION_TYPE::ALZADAAL);
+               (loc.zone->GetRegionID() >= xi::Region::WestAhtUrhgan && loc.zone->GetRegionID() <= xi::Region::Alzadaal);
     }
     return false;
 }
 
-bool CBattleEntity::isInAdoulin()
+auto CBattleEntity::isInAdoulin() -> bool
 {
     if (loc.zone != nullptr)
     {
@@ -189,12 +173,12 @@ bool CBattleEntity::isInAdoulin()
     return false;
 }
 
-bool CBattleEntity::isInGarrison()
+auto CBattleEntity::isInGarrison() -> bool
 {
     return luautils::callGlobal<bool>("xi.garrison.isInGarrison", this);
 }
 
-bool CBattleEntity::inMogHouse()
+auto CBattleEntity::inMogHouse() -> bool
 {
     if (auto* PChar = dynamic_cast<CCharEntity*>(this))
     {
@@ -205,7 +189,7 @@ bool CBattleEntity::inMogHouse()
 }
 
 // return true if the mob has immunity
-bool CBattleEntity::hasImmunity(xi::Immunity imID)
+auto CBattleEntity::hasImmunity(xi::Immunity imID) -> bool
 {
     if (objtype == TYPE_MOB || objtype == TYPE_PET)
     {
@@ -214,7 +198,7 @@ bool CBattleEntity::hasImmunity(xi::Immunity imID)
     return false;
 }
 
-bool CBattleEntity::isAsleep()
+auto CBattleEntity::isAsleep() -> bool
 {
     return PAI->IsCurrentState<CInactiveState>();
 }
@@ -224,7 +208,7 @@ auto CBattleEntity::isMounted() const -> bool
     return (animation == xi::Animation::Chocobo || animation == xi::Animation::Mount);
 }
 
-bool CBattleEntity::isSitting()
+auto CBattleEntity::isSitting() -> bool
 {
     return (animation == xi::Animation::Healing || animation == xi::Animation::Sit || (animation >= xi::Animation::Sitchair0 && animation <= xi::Animation::Sitchair10));
 }
@@ -304,7 +288,7 @@ void CBattleEntity::UpdateHealth()
  *                                                                       *
  ************************************************************************/
 
-uint8 CBattleEntity::GetHPP() const
+auto CBattleEntity::GetHPP() const -> uint8
 {
     if (health.hp == 0)
     {
@@ -314,7 +298,7 @@ uint8 CBattleEntity::GetHPP() const
     return static_cast<uint8>(std::max<uint8>(1, std::floor((static_cast<float>(health.hp) / static_cast<float>(GetMaxHP())) * 100.0f)));
 }
 
-int32 CBattleEntity::GetMaxHP() const
+auto CBattleEntity::GetMaxHP() const -> int32
 {
     return health.modhp;
 }
@@ -325,7 +309,7 @@ int32 CBattleEntity::GetMaxHP() const
  *                                                                       *
  ************************************************************************/
 
-uint8 CBattleEntity::GetMPP() const
+auto CBattleEntity::GetMPP() const -> uint8
 {
     if (health.mp == 0)
     {
@@ -335,7 +319,7 @@ uint8 CBattleEntity::GetMPP() const
     return static_cast<uint8>(std::max<uint8>(1, std::floor((static_cast<float>(health.mp) / static_cast<float>(GetMaxMP())) * 100.0f)));
 }
 
-int32 CBattleEntity::GetMaxMP() const
+auto CBattleEntity::GetMaxMP() const -> int32
 {
     return health.modmp;
 }
@@ -348,7 +332,7 @@ int32 CBattleEntity::GetMaxMP() const
  *                                                                       *
  ************************************************************************/
 
-uint8 CBattleEntity::UpdateSpeed(bool run)
+auto CBattleEntity::UpdateSpeed(bool run) -> uint8
 {
     int16 outputSpeed = 0;
 
@@ -456,12 +440,12 @@ uint8 CBattleEntity::UpdateSpeed(bool run)
     return speed;
 }
 
-bool CBattleEntity::CanRest()
+auto CBattleEntity::CanRest() const -> bool
 {
     return !getMod(xi::Mod::REGEN_DOWN) && !StatusEffectContainer->HasStatusEffectByFlag(xi::StatusEffectFlag::NoRest);
 }
 
-bool CBattleEntity::Rest(float rate)
+auto CBattleEntity::Rest(float rate) -> bool
 {
     bool didRest = false;
 
@@ -592,17 +576,17 @@ auto CBattleEntity::GetWeaponDelay(bool tp) -> uint32
     return finalDelay;
 }
 
-float CBattleEntity::GetMeleeRange(const CBattleEntity* target) const
+auto CBattleEntity::GetMeleeRange(const CBattleEntity* target) const -> float
 {
     return modelHitboxSize + 2.0f + target->modelHitboxSize;
 }
 
-float CBattleEntity::GetRangedAttackRange()
+auto CBattleEntity::GetRangedAttackRange() -> float
 {
     return 25.0f;
 }
 
-int16 CBattleEntity::GetRangedWeaponDelay(bool forTPCalc)
+auto CBattleEntity::GetRangedWeaponDelay(bool forTPCalc) -> int16
 {
     CItemWeapon* PRange = dynamic_cast<CItemWeapon*>(m_Weapons[SLOT_RANGED]);
     CItemWeapon* PAmmo  = dynamic_cast<CItemWeapon*>(m_Weapons[SLOT_AMMO]);
@@ -636,7 +620,7 @@ int16 CBattleEntity::GetRangedWeaponDelay(bool forTPCalc)
     return delay;
 }
 
-int16 CBattleEntity::GetAmmoDelay()
+auto CBattleEntity::GetAmmoDelay() -> int16
 {
     CItemWeapon* PAmmo = dynamic_cast<CItemWeapon*>(m_Weapons[SLOT_AMMO]);
 
@@ -649,7 +633,7 @@ int16 CBattleEntity::GetAmmoDelay()
     return delay;
 }
 
-uint16 CBattleEntity::GetMainWeaponDmg()
+auto CBattleEntity::GetMainWeaponDmg() -> uint16
 {
     TracyZoneScoped;
 
@@ -754,7 +738,7 @@ uint16 CBattleEntity::GetMainWeaponDmg()
     return 0;
 }
 
-uint16 CBattleEntity::GetSubWeaponDmg()
+auto CBattleEntity::GetSubWeaponDmg() -> uint16
 {
     TracyZoneScoped;
 
@@ -813,7 +797,7 @@ uint16 CBattleEntity::GetSubWeaponDmg()
     return 0;
 }
 
-uint16 CBattleEntity::GetRangedWeaponDmg()
+auto CBattleEntity::GetRangedWeaponDmg() -> uint16
 {
     TracyZoneScoped;
 
@@ -935,7 +919,7 @@ uint16 CBattleEntity::GetRangedWeaponDmg()
 }
 
 // https://www.bg-wiki.com/ffxi/Weapon_Rank
-uint16 CBattleEntity::GetMainWeaponRank()
+auto CBattleEntity::GetMainWeaponRank() -> uint16
 {
     uint16 wDamage = GetMainWeaponDmg();
 
@@ -953,7 +937,7 @@ uint16 CBattleEntity::GetMainWeaponRank()
     return wDamage / 9;
 }
 
-uint16 CBattleEntity::GetSubWeaponRank()
+auto CBattleEntity::GetSubWeaponRank() -> uint16
 {
     uint16 wDamage = GetSubWeaponDmg();
 
@@ -966,7 +950,7 @@ uint16 CBattleEntity::GetSubWeaponRank()
     return wDamage / 9;
 }
 
-uint16 CBattleEntity::GetRangedWeaponRank()
+auto CBattleEntity::GetRangedWeaponRank() -> uint16
 {
     // Weapon rank uses only the ranged weapon's damage (or ammo for throwing),
     // not the combined ranged + ammo total that GetRangedWeaponDmg() returns.
@@ -1002,7 +986,7 @@ uint16 CBattleEntity::GetRangedWeaponRank()
  *                                                                       *
  ************************************************************************/
 
-int16 CBattleEntity::addTP(int16 tp)
+auto CBattleEntity::addTP(int16 tp) -> int16
 {
     // When adding TP, we must adjust for Inhibit TP effect, which reduces TP gain.
     if (tp > 0)
@@ -1045,7 +1029,7 @@ int16 CBattleEntity::addTP(int16 tp)
     return abs(tp);
 }
 
-int32 CBattleEntity::addHP(int32 hp)
+auto CBattleEntity::addHP(int32 hp) -> int32
 {
     if (health.hp == 0 && hp < 0)
     {
@@ -1074,7 +1058,7 @@ int32 CBattleEntity::addHP(int32 hp)
     return abs(hp);
 }
 
-int32 CBattleEntity::addMP(int32 mp)
+auto CBattleEntity::addMP(int32 mp) -> int32
 {
     int32 cap = std::clamp(health.mp + mp, 0, GetMaxMP());
     mp        = health.mp - cap;
@@ -1144,7 +1128,7 @@ auto CBattleEntity::takeDamage(int32 amount, CBattleEntity* attacker /* = nullpt
     return addHP(-amount);
 }
 
-uint16 CBattleEntity::STR()
+auto CBattleEntity::STR() -> uint16
 {
     auto* weapon = dynamic_cast<CItemWeapon*>(m_Weapons[SLOT_MAIN]);
 
@@ -1156,37 +1140,37 @@ uint16 CBattleEntity::STR()
     return std::clamp(stats.STR + getMod(xi::Mod::STR), 0, 999);
 }
 
-uint16 CBattleEntity::DEX()
+auto CBattleEntity::DEX() const -> uint16
 {
     return std::clamp(stats.DEX + getMod(xi::Mod::DEX), 0, 999);
 }
 
-uint16 CBattleEntity::VIT()
+auto CBattleEntity::VIT() const -> uint16
 {
     return std::clamp(stats.VIT + getMod(xi::Mod::VIT), 0, 999);
 }
 
-uint16 CBattleEntity::AGI()
+auto CBattleEntity::AGI() const -> uint16
 {
     return std::clamp(stats.AGI + getMod(xi::Mod::AGI), 0, 999);
 }
 
-uint16 CBattleEntity::INT()
+auto CBattleEntity::INT() const -> uint16
 {
     return std::clamp(stats.INT + getMod(xi::Mod::INT), 0, 999);
 }
 
-uint16 CBattleEntity::MND()
+auto CBattleEntity::MND() const -> uint16
 {
     return std::clamp(stats.MND + getMod(xi::Mod::MND), 0, 999);
 }
 
-uint16 CBattleEntity::CHR()
+auto CBattleEntity::CHR() const -> uint16
 {
     return std::clamp(stats.CHR + getMod(xi::Mod::CHR), 0, 999);
 }
 
-uint16 CBattleEntity::ATT(SLOTTYPE slot)
+auto CBattleEntity::ATT(SLOTTYPE slot) -> uint16
 {
     TracyZoneScoped;
 
@@ -1252,7 +1236,7 @@ uint16 CBattleEntity::ATT(SLOTTYPE slot)
             }
         }
     }
-    else if (this->objtype == TYPE_PET && ((CPetEntity*)this)->getPetType() == PET_TYPE::AUTOMATON)
+    else if (this->objtype == TYPE_PET && static_cast<CPetEntity*>(this)->getPetType() == PET_TYPE::AUTOMATON)
     {
         ATT += this->GetSkill(xi::SkillType::AutomatonMelee);
     }
@@ -1347,7 +1331,10 @@ auto CBattleEntity::RATT(uint16 bonusAtt) -> uint16
     return std::max<int16>(1, RATT + (RATT * getMod(xi::Mod::RATTP) / 100.f) + std::min<int16>((RATT * getMod(xi::Mod::FOOD_RATTP) / 100.f), getMod(xi::Mod::FOOD_RATT_CAP)));
 }
 
-inline uint32 GetAccFromSkill(uint32 skill)
+namespace
+{
+
+inline auto GetAccFromSkill(uint32 skill) -> uint32
 {
     uint32 accuracy = skill;
 
@@ -1366,6 +1353,8 @@ inline uint32 GetAccFromSkill(uint32 skill)
 
     return accuracy;
 }
+
+} // namespace
 
 auto CBattleEntity::RACC(uint16 bonusAcc) -> uint16
 {
@@ -1430,7 +1419,7 @@ auto CBattleEntity::RACC(uint16 bonusAcc) -> uint16
 
         RACC = GetAccFromSkill(skillLevel);
         RACC += std::floor(AGI() * 0.5);
-        RACC += getMod(xi::Mod::ACC) + bonusAcc;
+        RACC += getMod(xi::Mod::RACC) + bonusAcc;
 
         // Tandem Strike is listed here in ACC call but no clue if it works for automatons or RACC in general
     }
@@ -1483,7 +1472,7 @@ auto CBattleEntity::RACC(uint16 bonusAcc) -> uint16
     return std::max(1, RACC + std::min<int16>(((100 + getMod(xi::Mod::FOOD_RACCP) * RACC) / 100), getMod(xi::Mod::FOOD_RACC_CAP)));
 }
 
-uint16 CBattleEntity::ACC(uint8 attackNumber, uint16 offsetAccuracy)
+auto CBattleEntity::ACC(uint8 attackNumber, uint16 offsetAccuracy) -> uint16
 {
     TracyZoneScoped;
 
@@ -1589,7 +1578,7 @@ uint16 CBattleEntity::ACC(uint8 attackNumber, uint16 offsetAccuracy)
         ACC = ACC + std::min<int16>((ACC * getMod(xi::Mod::FOOD_ACCP) / 100.f), getMod(xi::Mod::FOOD_ACC_CAP));
         return std::max<int16>(0, ACC);
     }
-    else if (this->objtype == TYPE_PET && ((CPetEntity*)this)->getPetType() == PET_TYPE::AUTOMATON)
+    else if (this->objtype == TYPE_PET && static_cast<CPetEntity*>(this)->getPetType() == PET_TYPE::AUTOMATON)
     {
         int32 skillLevel = this->GetSkill(xi::SkillType::AutomatonMelee);
 
@@ -1650,7 +1639,7 @@ uint16 CBattleEntity::ACC(uint8 attackNumber, uint16 offsetAccuracy)
     return std::max(1, ACC + std::min<int16>(((100 + getMod(xi::Mod::FOOD_ACCP) * ACC) / 100), getMod(xi::Mod::FOOD_ACC_CAP)));
 }
 
-uint16 CBattleEntity::DEF()
+auto CBattleEntity::DEF() -> uint16
 {
     // VIT * 1.5 for PCs / Alter egos / Fellows / Familiars / Wyverns / Avatars / Automatons / Luopans
     // VIT * 0.5 for Enemy NPCs and pets controlled by Charm
@@ -1723,7 +1712,7 @@ uint16 CBattleEntity::DEF()
     return std::max(1, DEF + (DEF * getMod(xi::Mod::DEFP) / 100) + std::min<int16>((DEF * getMod(xi::Mod::FOOD_DEFP) / 100), getMod(xi::Mod::FOOD_DEF_CAP)));
 }
 
-uint16 CBattleEntity::EVA()
+auto CBattleEntity::EVA() -> uint16
 {
     const bool isAutomaton = this->objtype == TYPE_PET && static_cast<CPetEntity*>(this)->getPetType() == PET_TYPE::AUTOMATON;
 
@@ -1768,7 +1757,7 @@ auto CBattleEntity::GetMJob() const -> xi::Job
     return m_mjob;
 }
 
-uint8 CBattleEntity::GetMLevel() const
+auto CBattleEntity::GetMLevel() const -> uint8
 {
     return m_mlvl;
 }
@@ -1783,7 +1772,7 @@ auto CBattleEntity::GetSJob(bool ignoreRestriction) const -> xi::Job
     return m_sjob;
 }
 
-uint8 CBattleEntity::GetSLevel() const
+auto CBattleEntity::GetSLevel() const -> uint8
 {
     if (StatusEffectContainer->HasStatusEffect({ xi::StatusEffect::Obliviscence, xi::StatusEffect::SjRestriction }))
     {
@@ -1831,13 +1820,11 @@ void CBattleEntity::SetSLevel(uint8 slvl)
 {
     TracyZoneScoped;
 
-    if (!settings::get<bool>("map.INCLUDE_MOB_SJ") && this->objtype == TYPE_MOB && this->objtype != TYPE_PET)
+    // All mobs have a 1:1 ratio of MainJob/Subjob. A Monipulator's sub job is MON at its main level.
+    const bool mobWithoutSubJob = !settings::get<bool>("map.INCLUDE_MOB_SJ") && this->objtype == TYPE_MOB && this->objtype != TYPE_PET;
+    const bool isMonipulator    = monstrosity::AsMonipulator(this) != nullptr;
+    if (mobWithoutSubJob || isMonipulator)
     {
-        m_slvl = m_mlvl; // All mobs have a 1:1 ratio of MainJob/Subjob
-    }
-    else if (monstrosity::AsMonipulator(this) != nullptr)
-    {
-        // A Monipulator's sub job is MON at its main level.
         m_slvl = m_mlvl;
     }
     else if (this->objtype == TYPE_PET)
@@ -1880,7 +1867,7 @@ void CBattleEntity::SetDeathType(uint8 type)
     m_DeathType = static_cast<DEATH_TYPE>(type);
 }
 
-uint8 CBattleEntity::GetDeathType()
+auto CBattleEntity::GetDeathType() const -> uint8
 {
     return static_cast<uint8>(m_DeathType);
 }
@@ -1916,9 +1903,13 @@ void CBattleEntity::addEquipModifiers(CItemEquipment* PItem)
 {
     TracyZoneScoped;
 
-    for (auto& i : PItem->modList)
+    std::set<xi::Mod> appliedMods;
+    for (const auto& modifier : PItem->modList)
     {
-        m_modStat[i.getModID()] += battleutils::GetScaledItemModifier(this, PItem, i.getModID());
+        if (appliedMods.insert(modifier.getModID()).second)
+        {
+            m_modStat[modifier.getModID()] += battleutils::GetScaledItemModifier(this, PItem, modifier.getModID());
+        }
     }
 }
 
@@ -2042,9 +2033,13 @@ void CBattleEntity::delEquipModifiers(CItemEquipment* PItem, bool isDelevel /* =
 {
     TracyZoneScoped;
 
-    for (auto& i : PItem->modList)
+    std::set<xi::Mod> removedMods;
+    for (const auto& modifier : PItem->modList)
     {
-        m_modStat[i.getModID()] -= battleutils::GetScaledItemModifier(this, PItem, i.getModID(), isDelevel);
+        if (removedMods.insert(modifier.getModID()).second)
+        {
+            m_modStat[modifier.getModID()] -= battleutils::GetScaledItemModifier(this, PItem, modifier.getModID(), isDelevel);
+        }
     }
 }
 
@@ -2054,7 +2049,7 @@ void CBattleEntity::delEquipModifiers(CItemEquipment* PItem, bool isDelevel /* =
  *                                                                      *
  ************************************************************************/
 
-int16 CBattleEntity::getMod(xi::Mod modID) const
+auto CBattleEntity::getMod(xi::Mod modID) const -> int16
 {
     if (modID == xi::Mod::NONE)
     {
@@ -2075,7 +2070,7 @@ int16 CBattleEntity::getMod(xi::Mod modID) const
  *  Get the highest value of the specified modifier across all gear     *
  *                                                                      *
  ************************************************************************/
-int16 CBattleEntity::getMaxGearMod(xi::Mod modID)
+auto CBattleEntity::getMaxGearMod(xi::Mod modID) -> int16
 {
     TracyZoneScoped;
 
@@ -2211,7 +2206,7 @@ void CBattleEntity::removePetModifiers(CPetEntity* PPet)
  *                                                                      *
  ************************************************************************/
 
-uint16 CBattleEntity::GetSkill(xi::SkillType SkillID)
+auto CBattleEntity::GetSkill(xi::SkillType SkillID) -> uint16
 {
     if (static_cast<uint8>(SkillID) < MAX_SKILLTYPE)
     {
@@ -2236,14 +2231,14 @@ void CBattleEntity::delTrait(CTrait* PTrait)
     std::erase(TraitList, PTrait);
 }
 
-bool CBattleEntity::hasTrait(uint16 traitID)
+auto CBattleEntity::hasTrait(const xi::Trait trait) -> bool
 {
-    return std::ranges::contains(TraitList, traitID, &CTrait::getID);
+    return std::ranges::contains(TraitList, trait, &CTrait::getID);
 }
 
-bool CBattleEntity::ValidTarget(CBattleEntity* PInitiator, uint16 targetFlags)
+auto CBattleEntity::ValidTarget(CBattleEntity* PInitiator, xi::TargetType targetFlags) -> bool
 {
-    if (targetFlags & TARGET_ENEMY)
+    if ((targetFlags & xi::TargetType::Enemy) != xi::TargetType::None)
     {
         if (!isDead())
         {
@@ -2282,16 +2277,16 @@ bool CBattleEntity::ValidTarget(CBattleEntity* PInitiator, uint16 targetFlags)
         }
     }
 
-    return (targetFlags & TARGET_SELF) &&
+    return ((targetFlags & xi::TargetType::Self) != xi::TargetType::None) &&
            (this == PInitiator ||
             (PInitiator->objtype == TYPE_PET && static_cast<CPetEntity*>(PInitiator)->getPetType() == PET_TYPE::AUTOMATON && this == PInitiator->PMaster));
 }
 
-bool CBattleEntity::CanUseSpell(CSpell* PSpell)
+auto CBattleEntity::CanUseSpell(CSpell* PSpell) -> bool
 {
     TracyZoneScopedN("CBattleEntity::CanUseSpell");
 
-    return spell::CanUseSpell(this, PSpell) && !PRecastContainer->Has(RECAST_MAGIC, static_cast<Recast>(PSpell->getID()));
+    return spell::CanUseSpell(this, PSpell) && !PRecastContainer->Has(xi::RecastType::Magic, static_cast<xi::Recast>(PSpell->getID()));
 }
 
 void CBattleEntity::Spawn()
@@ -2422,7 +2417,7 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
     // can this spell target the dead?
 
     uint8 flags = FINDFLAGS_NONE;
-    if (PSpell->getValidTarget() & TARGET_PLAYER_DEAD)
+    if ((PSpell->getValidTarget() & xi::TargetType::PlayerDead) != xi::TargetType::None)
     {
         flags |= FINDFLAGS_DEAD;
     }
@@ -2476,8 +2471,8 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
     action.recast     = state.GetRecast();
     action.spellgroup = PSpell->getSpellGroup();
 
-    MsgBasic msg                 = MsgBasic::None;
-    MsgBasic initialSpellMessage = PSpell->getMessage();
+    xi::MsgBasic msg                 = xi::MsgBasic::None;
+    xi::MsgBasic initialSpellMessage = PSpell->getMessage();
 
     for (auto* PTarget : PAI->TargetFind->m_targets)
     {
@@ -2507,7 +2502,7 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
         if (PSpell->getSpellGroup() != SPELLGROUP_BLUE && PSpell->canHitShadow() && aoeType == SPELLAOE_NONE && !(PSpell->getFlag() & SPELLFLAG_IGNORE_SHADOWS) && battleutils::IsAbsorbByShadow(PTarget, this))
         {
             // take shadow
-            msg                = MsgBasic::ShadowAbsorb;
+            msg                = xi::MsgBasic::ShadowAbsorb;
             actionResult.param = 1;
             ve                 = 0;
             ce                 = 0;
@@ -2522,7 +2517,7 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
                 StatusEffectContainer->DelStatusEffect(xi::StatusEffect::Saboteur);
             }
 
-            if (msg == MsgBasic::None)
+            if (msg == xi::MsgBasic::None)
             {
                 msg = PSpell->getMessage();
             }
@@ -2535,7 +2530,7 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
             PSpell->setModifier(ActionModifier::None); // Reset modifier on use
 
             // BLU physical spells do set certain bits in the action packet
-            if (PSpell->getSpellGroup() == SPELLGROUP_BLUE && PSpell->getElement() == ELEMENT_NONE && msg == MsgBasic::MagicDamage)
+            if (PSpell->getSpellGroup() == SPELLGROUP_BLUE && PSpell->getElement() == ELEMENT_NONE && msg == xi::MsgBasic::MagicDmg)
             {
                 actionResult.recordDamage(attack_outcome_t{
                     .atkType    = xi::AttackType::Physical,
@@ -2565,7 +2560,7 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
 
         if (actionResult.animation == ActionAnimation::Teleport)
         { // Teleport spells don't target unqualified members
-            if (PSpell->getMessage() == MsgBasic::None)
+            if (PSpell->getMessage() == xi::MsgBasic::None)
             {
                 actionResult.animation = ActionAnimation::None; // stop target from going invisible
                 if (PTarget != PActionTarget)
@@ -2574,13 +2569,13 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
                 }
                 else
                 { // set this message in anticipation of nobody having the gate crystal
-                    actionResult.messageID = MsgBasic::MagicNoEffect;
+                    actionResult.messageID = xi::MsgBasic::MagicNoEffect;
                 }
                 continue;
             }
-            if (msg == MsgBasic::MagicTeleport && PTarget != PActionTarget)
+            if (msg == xi::MsgBasic::MagicTeleport && PTarget != PActionTarget)
             { // reset the no effect message above if somebody has gate crystal
-                action.targets[0].results[0].messageID = MsgBasic::None;
+                action.targets[0].results[0].messageID = xi::MsgBasic::None;
             }
         }
 
@@ -2588,7 +2583,7 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
 
         if (IsMagicCovered)
         {
-            state.ApplyMagicCoverEnmity(POriginalTarget, PActionTarget, (CMobEntity*)this);
+            state.ApplyMagicCoverEnmity(POriginalTarget, PActionTarget, static_cast<CMobEntity*>(this));
         }
         else
         {
@@ -2596,7 +2591,7 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
         }
 
         if (PTarget->objtype == TYPE_MOB &&
-            msg != MsgBasic::ShadowAbsorb) // If message isn't the shadow loss message, because I had to move this outside of the above check for it.
+            msg != xi::MsgBasic::ShadowAbsorb) // If message isn't the shadow loss message, because I had to move this outside of the above check for it.
         {
             luautils::OnMagicHit(this, PTarget, PSpell);
         }
@@ -2704,10 +2699,10 @@ void CBattleEntity::OnCastFinished(CMagicState& state, action_t& action)
         StatusEffectContainer->DelStatusEffect(xi::StatusEffect::Ebullience);
     }
 
-    PRecastContainer->Add(RECAST_MAGIC, static_cast<Recast>(PSpell->getID()), action.recast);
+    PRecastContainer->Add(xi::RecastType::Magic, static_cast<xi::Recast>(PSpell->getID()), action.recast);
 }
 
-void CBattleEntity::OnCastInterrupted(CMagicState& state, action_t& action, MsgBasic msg, bool blockedCast)
+void CBattleEntity::OnCastInterrupted(CMagicState& state, action_t& action, xi::MsgBasic msg, bool blockedCast)
 {
     TracyZoneScopedN("CBattleEntity::OnCastInterrupted");
 
@@ -2759,7 +2754,7 @@ void CBattleEntity::OnAbility(CAbilityState& state, action_t& action)
             PAI->TargetFind->reset();
             PAI->TargetFind->findWithinArea(this, AOE_RADIUS::ATTACKER, PAbility->getRadius(), FINDFLAGS_NONE, PAbility->getValidTarget());
 
-            auto prevMsg = MsgBasic::None;
+            auto prevMsg = xi::MsgBasic::None;
             for (auto&& PTargetFound : PAI->TargetFind->m_targets)
             {
                 action_target_t& actionTarget = action.addTarget(PTargetFound->id);
@@ -2771,7 +2766,7 @@ void CBattleEntity::OnAbility(CAbilityState& state, action_t& action)
 
                 int32 value = luautils::OnUseAbility(this, PTargetFound, PAbility, &action);
 
-                if (prevMsg == MsgBasic::None)
+                if (prevMsg == xi::MsgBasic::None)
                 {
                     actionResult.messageID = PAbility->getMessage();
                 }
@@ -2807,9 +2802,9 @@ void CBattleEntity::OnAbility(CAbilityState& state, action_t& action)
                 actionResult.messageID = PAbility->getMessage();
             }
 
-            if (actionResult.messageID == MsgBasic::None)
+            if (actionResult.messageID == xi::MsgBasic::None)
             {
-                actionResult.messageID = MsgBasic::UsesJobAbility;
+                actionResult.messageID = xi::MsgBasic::UsesJa;
             }
 
             actionResult.param = value;
@@ -2823,7 +2818,7 @@ void CBattleEntity::OnAbility(CAbilityState& state, action_t& action)
 
         state.ApplyEnmity();
 
-        PRecastContainer->Add(RECAST_ABILITY, static_cast<Recast>(action.actionid), action.recast);
+        PRecastContainer->Add(xi::RecastType::Ability, static_cast<xi::Recast>(action.actionid), action.recast);
     }
     this->processActionEffectFlags(action);
 }
@@ -2869,12 +2864,12 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
     uint8 findFlags = 0;
 
     // Mob buff abilities also hit monster's pets
-    if (PSkill->getValidTargets() == TARGET_SELF)
+    if (PSkill->getValidTargets() == xi::TargetType::Self)
     {
         findFlags |= FINDFLAGS_PET;
     }
 
-    if ((PSkill->getValidTargets() & TARGET_IGNORE_BATTLEID) == TARGET_IGNORE_BATTLEID)
+    if ((PSkill->getValidTargets() & xi::TargetType::IgnoreBattleid) == xi::TargetType::IgnoreBattleid)
     {
         findFlags |= FINDFLAGS_IGNORE_BATTLEID;
     }
@@ -2911,7 +2906,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
         // For self-centered AoE damaging moves (TARGET_ENEMY), use battle target for allegiance
         // For self-centered AoE buffs (TARGET_SELF), use self/state target
         CBattleEntity* PFindTarget = PTarget;
-        if (isSelfCenteredAoE && (PSkill->getValidTargets() & TARGET_ENEMY))
+        if (isSelfCenteredAoE && (PSkill->getValidTargets() & xi::TargetType::Enemy) != xi::TargetType::None)
         {
             PFindTarget = GetBattleTarget();
             if (!PFindTarget)
@@ -2950,7 +2945,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
             // Animation completes even if no targets in range
             action_target_t& actionTarget = action.addTarget(id);
             action_result_t& actionResult = actionTarget.addResult();
-            actionResult.messageID        = MsgBasic::None;
+            actionResult.messageID        = xi::MsgBasic::None;
             actionResult.animation        = PSkill->getAnimationID();
             actionResult.resolution       = ActionResolution::Miss;
             actionResult.info             = ActionInfo::UnknownAoE;
@@ -2972,7 +2967,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
     PSkill->setHP(health.hp);
     PSkill->setHPP(GetHPP());
 
-    auto msg            = MsgBasic::None;
+    auto msg            = xi::MsgBasic::None;
     auto defaultMessage = PSkill->getMsg();
 
     bool first{ true };
@@ -3026,7 +3021,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
         this->PAI->EventHandler.triggerListener("WEAPONSKILL_USE", this, PTargetFound, PSkill, state.GetSpentTP(), &action, damage);
         PTargetFound->PAI->EventHandler.triggerListener("WEAPONSKILL_TAKE", this, PTargetFound, PSkill, state.GetSpentTP(), &action);
 
-        if (msg == MsgBasic::None)
+        if (msg == xi::MsgBasic::None)
         {
             msg = PSkill->getMsg();
         }
@@ -3037,7 +3032,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
 
         if (damage < 0)
         {
-            msg          = MsgBasic::SkillRecoversHP; // TODO: verify this message does/does not vary depending on mob/avatar/automaton use
+            msg          = xi::MsgBasic::SkillRecoversHp; // TODO: verify this message does/does not vary depending on mob/avatar/automaton use
             result.param = std::clamp(-damage, 0, PTargetFound->GetMaxHP() - PTargetFound->health.hp);
         }
         else
@@ -3057,7 +3052,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
 
         result.messageID = msg;
 
-        if (PSkill->getMsg() == MsgBasic::ShadowAbsorb) // Setting of shadow message is handled in mobskills.lua
+        if (PSkill->getMsg() == xi::MsgBasic::ShadowAbsorb) // Setting of shadow message is handled in mobskills.lua
         {
             result.resolution = ActionResolution::Miss;
             result.param      = damage;          // damage is the number of shadows consumed to display in chat log
@@ -3069,7 +3064,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
             result.param      = 0;
             if (msg == messageutils::GetAoEVariant(PSkill->getMsg()))
             {
-                msg = MsgBasic::TargetEvades;
+                msg = xi::MsgBasic::TargetEvades;
             }
 
             // Evading negates knockback
@@ -3146,7 +3141,7 @@ void CBattleEntity::OnMobSkillFinished(CMobSkillState& state, action_t& action)
     this->processActionEffectFlags(action);
 }
 
-bool CBattleEntity::CanAttack(CBattleEntity* PTarget, std::unique_ptr<CBasicPacket>& errMsg)
+auto CBattleEntity::CanAttack(CBattleEntity* PTarget, std::unique_ptr<CBasicPacket>& errMsg) -> bool
 {
     TracyZoneScopedN("CBattleEntity::CanAttack");
 
@@ -3190,7 +3185,7 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
     action.actionid               = static_cast<uint32_t>(FourCC::RangedFinish);
     action_target_t& actionTarget = action.addTarget(PTarget->id);
     action_result_t& actionResult = actionTarget.addResult();
-    actionResult.messageID        = MsgBasic::RangedAttackHit;
+    actionResult.messageID        = xi::MsgBasic::RangedAttackHit;
 
     CItemWeapon* PItem = nullptr;
     CItemWeapon* PAmmo = nullptr;
@@ -3228,12 +3223,8 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
     bool  isBarrage    = StatusEffectContainer->HasStatusEffect(xi::StatusEffect::Barrage, 0);
     bool  isSange      = isChar && StatusEffectContainer->HasStatusEffect(xi::StatusEffect::Sange) && getMod(xi::Mod::SANGE_MULTI_HIT) > 0; // Pre-SoA Sange logic check, applied in SoA module
 
-    // Player Barrage check
-    if (isChar && !ammoThrowing && !rangedThrowing && isBarrage)
-    {
-        hitCount += battleutils::getBarrageShotCount(this);
-    }
-    else if (!isChar && isBarrage) // Mobs and trusts have barrage
+    // Player Barrage check. Mobs and trusts have barrage.
+    if ((isChar && !ammoThrowing && !rangedThrowing && isBarrage) || (!isChar && isBarrage))
     {
         hitCount += battleutils::getBarrageShotCount(this);
     }
@@ -3278,7 +3269,7 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
                 if (isCritical)
                 {
                     wasCritical            = true;
-                    actionResult.messageID = MsgBasic::RangedAttackCrit;
+                    actionResult.messageID = xi::MsgBasic::RangedAttackCrit;
                 }
 
                 // We hit the target
@@ -3304,19 +3295,19 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
         else // Miss
         {
             actionResult.resolution = ActionResolution::Miss;
-            actionResult.messageID  = MsgBasic::RangedAttackMiss;
+            actionResult.messageID  = xi::MsgBasic::RangedAttackMiss;
             hitCount                = i;
         }
 
         if (isChar)
         {
             uint16 recycleChance = getMod(xi::Mod::RECYCLE);
-            if (charutils::hasTrait(PChar, TRAIT_RECYCLE))
+            if (charutils::hasTrait(PChar, xi::Trait::Recycle))
             {
                 recycleChance += PChar->PMeritPoints->GetMeritValue(xi::Merit::Recycle, PChar);
             }
 
-            recycleChance += PChar->PJobPoints->GetJobPointValue(JP_AMMO_CONSUMPTION);
+            recycleChance += PChar->PJobPoints->GetJobPointValue(xi::JobPoint::AmmoConsumption);
 
             if (StatusEffectContainer->HasStatusEffect(xi::StatusEffect::UnlimitedShot))
             {
@@ -3351,7 +3342,7 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
     if (hitOccured)
     {
         // TODO: Check if mobs and trusts have penalties and messages
-        if (isChar && actionResult.messageID != MsgBasic::RangedAttackCrit)
+        if (isChar && actionResult.messageID != xi::MsgBasic::RangedAttackCrit)
         {
             auto rangedPenaltyFunction = lua["xi"]["combat"]["ranged"]["attackDistancePenalty"];
             auto distancePenaltyResult = rangedPenaltyFunction(this, PTarget);
@@ -3369,15 +3360,15 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
 
             if (distancePenalty == 0)
             {
-                actionResult.messageID = MsgBasic::RangedAttackPummels;
+                actionResult.messageID = xi::MsgBasic::RangedAttackPummels;
             }
             else if (distancePenalty <= 15)
             {
-                actionResult.messageID = MsgBasic::RangedAttackSquarely;
+                actionResult.messageID = xi::MsgBasic::RangedAttackSquarely;
             }
             else
             {
-                actionResult.messageID = MsgBasic::RangedAttackHit;
+                actionResult.messageID = xi::MsgBasic::RangedAttackHit;
             }
         }
 
@@ -3413,7 +3404,7 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
         if (actionResult.param < 0)
         {
             actionResult.param     = -(actionResult.param);
-            actionResult.messageID = MsgBasic::RangedAttackAbsorbs;
+            actionResult.messageID = xi::MsgBasic::RangedAttackAbsorbs;
         }
 
         if (isChar)
@@ -3464,17 +3455,17 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
                 checkAddEffect(PItem);
             }
 
-            if (actionResult.addEffectMessage == MsgBasic::AddEffectDamage && actionResult.addEffectParam < 0)
+            if (actionResult.addEffectMessage == xi::MsgBasic::AddEffectDamage && actionResult.addEffectParam < 0)
             {
                 actionResult.addEffectParam   = -actionResult.addEffectParam;
-                actionResult.addEffectMessage = MsgBasic::AddEffectRecoversHP;
+                actionResult.addEffectMessage = xi::MsgBasic::AddEffectRecoversHp;
             }
         }
     }
     else if (shadowsTaken > 0)
     {
         // shadows took damage
-        actionResult.messageID  = MsgBasic::ShadowAbsorb;
+        actionResult.messageID  = xi::MsgBasic::ShadowAbsorb;
         actionResult.resolution = ActionResolution::Miss;
         actionResult.param      = shadowsTaken;
     }
@@ -3485,7 +3476,7 @@ void CBattleEntity::OnRangedAttack(CRangeState& state, action_t& action)
     {
         if (hitOccured)
         {
-            actionResult.messageID = isSange ? MsgBasic::UsesSangeTakesDamage : MsgBasic::UsesBarrageTakesDamage;
+            actionResult.messageID = isSange ? xi::MsgBasic::UsesSangeTakesDamage : xi::MsgBasic::UsesBarrageTakesDamage;
         }
     }
 
@@ -3624,11 +3615,9 @@ auto CBattleEntity::GetBattleTarget() const -> CBattleEntity*
     return battleTarget_.resolve<CBattleEntity>();
 }
 
-bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
+auto CBattleEntity::OnAttack(CBattleEntity* PTarget, action_t& action) -> bool
 {
     TracyZoneScopedN("CBattleEntity::OnAttack");
-
-    auto* PTarget = state.target().resolve<CBattleEntity>();
 
     battleutils::ClaimMob(PTarget, this); // Mobs get claimed whether or not your attack actually is intimidated/paralyzed
     PTarget->LastAttacked = timer::now();
@@ -3675,12 +3664,12 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
 
         if (PTarget->StatusEffectContainer->HasStatusEffect(xi::StatusEffect::PerfectDodge, 0))
         {
-            actionResult.messageID  = MsgBasic::TargetDodges;
+            actionResult.messageID  = xi::MsgBasic::TargetDodges;
             actionResult.resolution = ActionResolution::Miss;
         }
         else if (attack.IsDeflected())
         {
-            actionResult.messageID  = MsgBasic::AttackHits;
+            actionResult.messageID  = xi::MsgBasic::HitDmg;
             actionResult.resolution = ActionResolution::Parry;
         }
         else if ((xirand::GetRandomNumber(100) < attack.GetHitRate() || attackRound.GetSATAOccured()) &&
@@ -3689,7 +3678,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
             // Check parry.
             if (attack.CheckParried())
             {
-                actionResult.messageID  = MsgBasic::TargetParries;
+                actionResult.messageID  = xi::MsgBasic::TargetParries;
                 actionResult.resolution = ActionResolution::Parry;
                 battleutils::HandleTacticalParry(PTarget);
                 battleutils::HandleIssekiganEnmityBonus(PTarget, this);
@@ -3697,7 +3686,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
             // attack hit, try to be absorbed by shadow unless it is a SATA attack round
             else if (!(attackRound.GetSATAOccured()) && battleutils::IsAbsorbByShadow(PTarget, this))
             {
-                actionResult.messageID  = MsgBasic::ShadowAbsorb;
+                actionResult.messageID  = xi::MsgBasic::ShadowAbsorb;
                 actionResult.param      = 1;
                 actionResult.resolution = ActionResolution::Miss;
                 attack.SetEvaded(true);
@@ -3706,7 +3695,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
             {
                 if (attack.IsAnticipated())
                 {
-                    actionResult.messageID  = MsgBasic::TargetAnticipates;
+                    actionResult.messageID  = xi::MsgBasic::TargetAnticipates;
                     actionResult.resolution = ActionResolution::Miss;
                 }
 
@@ -3717,8 +3706,8 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
                     if (battleutils::IsAbsorbByShadow(this, PTarget))
                     {
                         actionResult.spikesParam   = 1;
-                        actionResult.spikesMessage = MsgBasic::CounterAbsByShadow;
-                        actionResult.messageID     = MsgBasic::None;
+                        actionResult.spikesMessage = xi::MsgBasic::CounterAbsByShadow;
+                        actionResult.messageID     = xi::MsgBasic::None;
                         actionResult.param         = 0;
                     }
                     else
@@ -3747,10 +3736,10 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
                         }
                         else if (PTarget->objtype == TYPE_MOB && targ_weapon && targ_weapon->getSkillType() == xi::SkillType::HandToHand) // This is how Attack Round checks for h2h penalty
                         {
-                            REGION_TYPE regionID = PTarget->loc.zone->GetRegionID();
+                            xi::Region regionID = PTarget->loc.zone->GetRegionID();
                             if (static_cast<CMobEntity*>(PTarget)->getMobMod(xi::MobMod::NoH2hPenalty) == 0)
                             {
-                                if (regionID <= REGION_TYPE::LIMBUS) // Pre TOAU zones
+                                if (regionID <= xi::Region::Limbus) // Pre TOAU zones
                                 {
                                     mobH2HPenalty = 0.425f; // Vanilla - COP
                                 }
@@ -3767,7 +3756,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
                         float attBonus = 1.0f;
                         if (auto* PChar = dynamic_cast<CCharEntity*>(PTarget); PChar && PTarget->GetMJob() == xi::Job::MNK && PTarget->StatusEffectContainer->HasStatusEffect(xi::StatusEffect::Counterstance))
                         {
-                            float csJpModifier = static_cast<float>(PChar->PJobPoints->GetJobPointValue(JP_COUNTERSTANCE_EFFECT) * 2);
+                            float csJpModifier = static_cast<float>(PChar->PJobPoints->GetJobPointValue(xi::JobPoint::CounterstanceEffect) * 2);
                             float targetDex    = static_cast<float>(PTarget->DEX());
 
                             attBonus += std::max((targetDex / 100.f) * csJpModifier, 0.f);
@@ -3780,7 +3769,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
 
                         actionResult.spikesParam =
                             battleutils::TakePhysicalDamage(PTarget, this, attack.GetAttackType(), damage, false, SLOT_MAIN, 1, nullptr, true, false, true);
-                        actionResult.spikesMessage = MsgBasic::AttackCounteredDamage;
+                        actionResult.spikesMessage = xi::MsgBasic::AttackCounteredDamage;
                         if (auto* PChar = dynamic_cast<CCharEntity*>(PTarget))
                         {
                             charutils::TrySkillUP(PChar, skilltype, GetMLevel());
@@ -3788,7 +3777,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
                         else if (PTarget->objtype == TYPE_PET && PTarget->PMaster && dynamic_cast<const CCharEntity*>(PTarget->PMaster) != nullptr &&
                                  static_cast<CPetEntity*>(PTarget)->getPetType() == PET_TYPE::AUTOMATON)
                         {
-                            puppetutils::TrySkillUP((CAutomatonEntity*)PTarget, xi::SkillType::AutomatonMelee, GetMLevel());
+                            puppetutils::TrySkillUP(static_cast<CAutomatonEntity*>(PTarget), xi::SkillType::AutomatonMelee, GetMLevel());
                         }
                     }
                 }
@@ -3810,7 +3799,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
                 {
                     // TODO: Use withPhysicalDamage
                     actionResult.info |= ActionInfo::CriticalHit;
-                    actionResult.messageID = attack.GetAttackType() == PHYSICAL_ATTACK_TYPE::DAKEN ? MsgBasic::RangedAttackCrit : MsgBasic::AttackCrit;
+                    actionResult.messageID = attack.GetAttackType() == PHYSICAL_ATTACK_TYPE::DAKEN ? xi::MsgBasic::RangedAttackCrit : xi::MsgBasic::AttackCrit;
 
                     if (PTarget->objtype == TYPE_MOB)
                     {
@@ -3824,7 +3813,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
                 // Not critical hit.
                 else
                 {
-                    actionResult.messageID = attack.GetAttackType() == PHYSICAL_ATTACK_TYPE::DAKEN ? MsgBasic::RangedAttackHit : MsgBasic::AttackHits;
+                    actionResult.messageID = attack.GetAttackType() == PHYSICAL_ATTACK_TYPE::DAKEN ? xi::MsgBasic::RangedAttackHit : xi::MsgBasic::HitDmg;
                 }
 
                 // Guarded. TODO: Stuff guards that shouldn't.
@@ -3860,7 +3849,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
                 if (damage < 0)
                 {
                     actionResult.param     = -damage;
-                    actionResult.messageID = MsgBasic::SpikesEffectRecover;
+                    actionResult.messageID = xi::MsgBasic::SpikesEffectRecover;
                 }
                 else
                 {
@@ -3886,7 +3875,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
         {
             // misses the target
             actionResult.resolution = ActionResolution::Miss;
-            actionResult.messageID  = MsgBasic::AttackMisses;
+            actionResult.messageID  = xi::MsgBasic::AttackMisses;
             attack.SetEvaded(true);
 
             // Check & Handle Afflatus Misery Accuracy Bonus
@@ -3902,7 +3891,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
         }
 
         // If we didn't hit at all, set param to 0 if we didn't blink any shadows.
-        if (actionResult.resolution == ActionResolution::Miss && actionResult.messageID != MsgBasic::ShadowAbsorb)
+        if (actionResult.resolution == ActionResolution::Miss && actionResult.messageID != xi::MsgBasic::ShadowAbsorb)
         {
             actionResult.param = 0;
         }
@@ -3913,7 +3902,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
             // Handle addtl effects/enspells only if the target is not already dead
             if (PTarget->GetHPP() > 0)
             {
-                battleutils::HandleEnspell(this, PTarget, &actionResult, attack.IsFirstSwing(), (CItemWeapon*)this->m_Weapons[attack.GetWeaponSlot()], attack.GetDamage(), attack);
+                battleutils::HandleEnspell(this, PTarget, &actionResult, attack.IsFirstSwing(), static_cast<CItemWeapon*>(this->m_Weapons[attack.GetWeaponSlot()]), attack.GetDamage(), attack);
             }
             battleutils::HandleSpikesDamage(this, PTarget, &actionResult, attack.GetDamage());
         }
@@ -3936,7 +3925,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
             const bool normalZanshinProc = missedOrCountered && xirand::GetRandomNumber(100) < zanshinChance;
 
             const bool isSamWithHasso   = this->getMod(xi::Mod::HASSO_ZANSHIN_BONUS) > 0 && this->StatusEffectContainer->HasStatusEffect(xi::StatusEffect::Hasso);
-            const bool hassoZanshinProc = isSamWithHasso && xirand::GetRandomNumber(100) < zanshinChance / 4;
+            const bool hassoZanshinProc = isSamWithHasso && xirand::GetRandomNumber(100) < battleutils::GetCappedZanshinRate(this);
 
             if (normalZanshinProc || hassoZanshinProc)
             {
@@ -3990,7 +3979,7 @@ bool CBattleEntity::OnAttack(CAttackState& state, action_t& action)
     return true;
 }
 
-auto CBattleEntity::IsValidTarget(uint16 targid, uint16 validTargetFlags, std::unique_ptr<CBasicPacket>& errMsg) -> CBattleEntity*
+auto CBattleEntity::IsValidTarget(uint16 targid, xi::TargetType validTargetFlags, std::unique_ptr<CBasicPacket>& errMsg) -> CBattleEntity*
 {
     TracyZoneScopedN("CBattleEntity::IsValidTarget");
 
@@ -3998,7 +3987,7 @@ auto CBattleEntity::IsValidTarget(uint16 targid, uint16 validTargetFlags, std::u
     return PTarget;
 }
 
-auto CBattleEntity::IsValidTarget(EntityId target, uint16 validTargetFlags, std::unique_ptr<CBasicPacket>& errMsg) -> CBattleEntity*
+auto CBattleEntity::IsValidTarget(EntityId target, xi::TargetType validTargetFlags, std::unique_ptr<CBasicPacket>& errMsg) -> CBattleEntity*
 {
     TracyZoneScopedN("CBattleEntity::IsValidTarget");
 
@@ -4036,7 +4025,7 @@ void CBattleEntity::SetBattleStartTime(timer::time_point time)
     m_battleStartTime = time;
 }
 
-timer::duration CBattleEntity::GetBattleTime()
+auto CBattleEntity::GetBattleTime() -> timer::duration
 {
     return timer::now() - m_battleStartTime;
 }
@@ -4046,7 +4035,7 @@ void CBattleEntity::setBattleID(uint16 battleID)
     m_battleID = battleID;
 }
 
-uint16 CBattleEntity::getBattleID()
+auto CBattleEntity::getBattleID() const -> uint16
 {
     return m_battleID;
 }
@@ -4064,7 +4053,7 @@ void CBattleEntity::PostTick()
     }
 }
 
-bool CBattleEntity::hasEnmityEXPENSIVE() const
+auto CBattleEntity::hasEnmityEXPENSIVE() const -> bool
 {
     // TODO: This check seems to always fail for pets?
     if (PNotorietyContainer->hasEnmity())

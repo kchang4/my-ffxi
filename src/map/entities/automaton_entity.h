@@ -21,7 +21,9 @@
 
 #pragma once
 
-#include "enums/automaton.h"
+#include "common/macros.h"
+#include "data/enums/automaton_frame.h"
+#include "data/enums/automaton_head.h"
 #include "pet_entity.h"
 
 #include <map/entities/types/automaton_equip.h>
@@ -34,8 +36,10 @@ public:
     CAutomatonEntity(uint32 petID);
     ~CAutomatonEntity() override;
 
-    auto frame() const -> AutomatonFrame;
-    auto head() const -> AutomatonHead;
+    DISALLOW_COPY_AND_MOVE(CAutomatonEntity);
+
+    auto frame() const -> xi::AutomatonFrame;
+    auto head() const -> xi::AutomatonHead;
     auto attachment(uint8 slotid) const -> uint8;
     auto hasAttachment(uint8 attachment) const -> bool;
     void setEquip(const AutomatonEquip& equip);
@@ -56,7 +60,7 @@ public:
     void Spawn() override;
     void Die() override;
 
-    auto ValidTarget(CBattleEntity* PInitiator, uint16 targetFlags) -> bool override;
+    auto ValidTarget(CBattleEntity* PInitiator, xi::TargetType targetFlags) -> bool override;
 
     void OnMobSkillFinished(CMobSkillState&, action_t&) override;
     void OnCastFinished(CMagicState&, action_t&) override;

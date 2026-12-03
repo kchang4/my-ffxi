@@ -23,9 +23,10 @@
 
 #include "common/cbasetypes.h"
 
+#include "data/enums/recast.h"
+#include "data/enums/target_type.h"
 #include "entities/battle_entity.h"
 #include "enums/action/animation.h"
-#include "enums/recast.h"
 #include "status_effect.h"
 
 enum class ActionCategory : uint8_t;
@@ -697,30 +698,30 @@ class CAbility
 public:
     CAbility(uint16 id);
 
-    bool isPetAbility() const;
-    bool isAoE() const;
-    bool isConal();
+    auto isPetAbility() const -> bool;
+    auto isAoE() const -> bool;
+    auto isConal() -> bool;
 
-    uint16          getID() const;
-    uint16          getMobSkillID() const;
-    auto            getJob() -> xi::Job;
-    uint8           getLevel() const;
-    auto            getAnimationID() const -> ActionAnimation;
-    timer::duration getAnimationTime();
-    timer::duration getCastTime();
-    float           getRange() const;
-    uint8           getAOE() const;
-    uint8           getRadius() const;
-    uint16          getValidTarget() const;
-    uint16          getAddType() const;
-    auto            getMessage() const -> MsgBasic;
-    timer::duration getRecastTime() const;
-    Recast          getRecastId() const;
-    int32           getCE() const;
-    int32           getVE() const;
-    uint16          getMeritModID() const;
-    auto            getActionType() const -> ActionCategory;
-    auto            getPostActionEffectCleanup() -> xi::StatusEffect;
+    auto getID() const -> uint16;
+    auto getMobSkillID() const -> uint16;
+    auto getJob() -> xi::Job;
+    auto getLevel() const -> uint8;
+    auto getAnimationID() const -> ActionAnimation;
+    auto getAnimationTime() -> timer::duration;
+    auto getCastTime() -> timer::duration;
+    auto getRange() const -> float;
+    auto getAOE() const -> uint8;
+    auto getRadius() const -> uint8;
+    auto getValidTarget() const -> xi::TargetType;
+    auto getAddType() const -> uint16;
+    auto getMessage() const -> xi::MsgBasic;
+    auto getRecastTime() const -> timer::duration;
+    auto getRecastId() const -> xi::Recast;
+    auto getCE() const -> int32;
+    auto getVE() const -> int32;
+    auto getMeritModID() const -> uint16;
+    auto getActionType() const -> ActionCategory;
+    auto getPostActionEffectCleanup() -> xi::StatusEffect;
 
     void setID(uint16 id);
     void setJob(xi::Job Job);
@@ -731,19 +732,19 @@ public:
     void setRange(float range);
     void setAOE(uint8 aoe);
     void setRadius(uint8 radius);
-    void setValidTarget(uint16 validTarget);
+    void setValidTarget(xi::TargetType validTarget);
     void setAddType(uint16 addtype);
-    void setMessage(MsgBasic message);
+    void setMessage(xi::MsgBasic message);
     void setRecastTime(timer::duration recastTime);
-    void setRecastId(Recast recastId);
+    void setRecastId(xi::Recast recastId);
     void setCE(int32 CE);
     void setVE(int32 VE);
     void setMeritModID(uint16 value);
     void setActionType(ActionCategory type);
     void setPostActionEffectCleanup(xi::StatusEffect effectToCleanup);
 
-    const std::string& getName();
-    void               setName(const std::string& name);
+    auto getName() -> const std::string&;
+    void setName(const std::string& name);
 
 private:
     uint16           m_ID;
@@ -755,11 +756,11 @@ private:
     float            m_range;
     uint8            m_aoe;
     uint8            m_radius{ 0 };
-    uint16           m_validTarget;
+    xi::TargetType   m_validTarget;
     uint16           m_addType;
-    MsgBasic         m_message;
+    xi::MsgBasic     m_message;
     timer::duration  m_recastTime{};
-    Recast           m_recastId;
+    xi::Recast       m_recastId;
     int32            m_CE;
     int32            m_VE;
     uint16           m_meritModID;
@@ -779,11 +780,11 @@ namespace ability
 
 void LoadAbilitiesList();
 
-CAbility* GetAbility(uint16 AbilityID);
+auto GetAbility(uint16 AbilityID) -> CAbility*;
 
-auto      GetTwoHourAbility(xi::Job JobID) -> CAbility*;
-bool      CanLearnAbility(CBattleEntity* PUser, uint16 AbilityID);
-Charge_t* GetCharge(CBattleEntity* PUser, uint16 chargeID);
+auto GetTwoHourAbility(xi::Job JobID) -> CAbility*;
+auto CanLearnAbility(CBattleEntity* PUser, uint16 AbilityID) -> bool;
+auto GetCharge(CBattleEntity* PUser, uint16 chargeID) -> Charge_t*;
 
 auto GetAbilities(xi::Job JobID) -> std::vector<CAbility*>;
 
