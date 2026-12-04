@@ -7,6 +7,7 @@ require('common')
 local imgui = require('imgui')
 local kupipiEditor = require('kupipi_editor')
 local valaineralAbilities = require('valaineral_abilities')
+local editors = { valaineralAbilities, kupipiEditor }
 local names = { 'valaineral', 'kupipi' }
 local selected = { 0 }
 local opened = { false }
@@ -204,9 +205,15 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
     if imgui.Begin('Smart Trusts', opened, ImGuiWindowFlags_AlwaysAutoResize) then
         if loggedIn then
             if not pending and imgui.Combo('Trust', selected, 'Valaineral\0Kupipi\0\0') then
+                local wasEditing = kupipiEditor.isOpen() or valaineralAbilities.isOpen()
+                kupipiEditor.closeWindow()
+                valaineralAbilities.closeWindow()
                 draft = nil
                 gambits = nil
                 request('load')
+                if wasEditing then
+                    editors[selected[1] + 1].openWindow()
+                end
             end
 
             if draft and not pending then
@@ -236,11 +243,11 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
 
             if draft and not pending then
                 if not gambits then
-                    if imgui.Button('Edit combat gambits') then
+                    if imgui.Button('Enable or disable stock rules') then
                         request('rules')
                     end
                 else
-                    if imgui.Button('Close gambits') then
+                    if imgui.Button('Hide stock rules') then
                         gambits = nil
                     else
                         imgui.BeginChild('Gambit list', { 300, 190 }, true)
@@ -257,12 +264,9 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
                 end
             end
 
-            if selected[1] == 1 and not pending and imgui.Button('Edit Kupipi priority book') then
-                kupipiEditor.openWindow()
-            end
-
-            if selected[1] == 0 and not pending and imgui.Button('Edit Valaineral job abilities') then
-                valaineralAbilities.openWindow()
+            local editor = editors[selected[1] + 1]
+            if not pending and not editor.isOpen() and imgui.Button('Edit gambits') then
+                editor.openWindow()
             end
 
             imgui.Separator()
@@ -284,13 +288,10 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
     end
 
     imgui.End()
+    local editor = editors[selected[1] + 1]
     if opened[1] then
-        kupipiEditor.render()
-        valaineralAbilities.render()
-    elseif kupipiEditor.isOpen() then
-        kupipiEditor.closeWindow()
-        valaineralAbilities.closeWindow()
-    elseif valaineralAbilities.isOpen() then
-        valaineralAbilities.closeWindow()
+        editor.render()
+    elseif editor.isOpen() then
+        editor.closeWindow()
     end
 end)

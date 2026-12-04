@@ -1,4 +1,5 @@
 local imgui = require('imgui')
+local layout = require('gambit_editor')
 
 local firstSlot = 2
 local lastSlot = 11
@@ -13,7 +14,6 @@ local state =
     pending = nil,
     options = {},
     rows = {},
-    dirty = false,
     status = 'Open this window to load Valaineral job ability rows.',
 }
 
@@ -26,7 +26,6 @@ local function clearData()
     state.options = {}
     state.rows = {}
     state.choice[1] = 0
-    state.dirty = false
 end
 
 local function queueCommand(operation, slot, option)
@@ -78,14 +77,13 @@ local function loadRow(slot)
     local row = state.rows[slot]
     if not row then
         state.choice[1] = 0
-        state.dirty = false
         return
     end
 
     state.choice[1] = row.savedOption ~= 0 and row.savedOption or row.defaultOption
-    state.dirty = false
     if row.savedOption == 0 then
-        state.status = string.format('Priority %02d uses its stock job ability: %s.', slot, row.condition)
+        local stock = getOption(slot, row.defaultOption)
+        state.status = string.format('Priority %02d uses its stock ability, %s.', slot, stock and stock.label or 'unknown')
     else
         local saved = getOption(slot, row.savedOption)
         local name = saved and saved.label or string.format('option %d', row.savedOption)
@@ -139,49 +137,24 @@ local function makeSlotLabel(slot)
     return string.format('Priority %02d - %s', slot, row.condition)
 end
 
-local function renderSlotSelector()
-    local slot = state.selectedSlot[1]
-    if not imgui.BeginCombo('Priority slot', makeSlotLabel(slot)) then
-        return
+local function selectSlot(slot)
+    if state.rows[slot] then
+        loadRow(slot)
+    else
+        requestSlot(slot)
     end
-
-    for index = firstSlot, lastSlot do
-        imgui.PushID(index)
-        if imgui.Selectable(makeSlotLabel(index), index == slot) then
-            state.selectedSlot[1] = index
-            if state.rows[index] then
-                loadRow(index)
-            else
-                requestSlot(index)
-            end
-        end
-
-        imgui.PopID()
-    end
-
-    imgui.EndCombo()
 end
 
-local function renderAbilityChoices()
+local function renderCondition()
+    layout.fixedField('Target', 'Set by stock rule')
+    layout.fixedField('Condition', state.rows[state.selectedSlot[1]].condition)
+    imgui.TextDisabled('This condition is fixed by the stock rule.')
+end
+
+local function renderAction()
     local slot = state.selectedSlot[1]
     local row = state.rows[slot]
-    if not row then
-        imgui.TextDisabled(string.format('Load priority %02d to view its native job ability choices.', slot))
-        return
-    end
-
-    imgui.TextWrapped(string.format('IF %s. This condition stays server-defined.', row.condition))
-    local currentOption = row.savedOption ~= 0 and row.savedOption or row.defaultOption
-    if row.savedOption == 0 then
-        local stock = getOption(slot, row.defaultOption)
-        local stockName = stock and optionLabel(stock) or string.format('option %d', row.defaultOption)
-        imgui.TextWrapped(string.format('Current setting: stock - %s.', stockName))
-    else
-        local saved = getOption(slot, row.savedOption)
-        local savedName = saved and optionLabel(saved) or string.format('option %d', row.savedOption)
-        imgui.TextWrapped(string.format('Current setting: custom - %s.', savedName))
-    end
-
+    layout.fixedField('Action category', 'Job abilities')
     local required = rowLevelRequired(slot)
     if required and row.level < required then
         imgui.TextWrapped(string.format('This rule is locked until Valaineral reaches level %d. He is currently level %d.', required, row.level))
@@ -191,7 +164,7 @@ local function renderAbilityChoices()
 
     local selected = getOption(slot, state.choice[1])
     local preview = selected and optionLabel(selected) or string.format('Unknown ability option %d', state.choice[1])
-    if imgui.BeginCombo('THEN job ability', preview) then
+    if imgui.BeginCombo('Action', preview) then
         for _, option in ipairs(sortedOptions(slot)) do
             local reason = optionDisabledReason(slot, option, row)
             local enabled = reason == ''
@@ -212,7 +185,6 @@ local function renderAbilityChoices()
 
             if clicked and enabled then
                 state.choice[1] = option.id
-                state.dirty = option.id ~= currentOption
                 state.status = string.format('Priority %02d has an unsaved ability choice.', slot)
                 imgui.PopID()
                 imgui.EndCombo()
@@ -231,54 +203,64 @@ local function renderAbilityChoices()
         imgui.EndCombo()
     end
 
-    local chosen = getOption(slot, state.choice[1])
-    local canSave = state.pending == nil and chosen ~= nil and optionDisabledReason(slot, chosen, row) == '' and state.choice[1] ~= currentOption
-    imgui.BeginDisabled(not canSave)
-    if imgui.Button('Save ability') then
-        queueCommand('ability', slot, state.choice[1])
+    layout.fixedField('Retry delay', 'Stock timing')
+    if selected then
+        imgui.TextWrapped(string.format('%s -> use %s when available.', row.condition, selected.label))
     end
-
-    imgui.EndDisabled()
-    imgui.SameLine()
-    imgui.BeginDisabled(state.pending ~= nil or row.savedOption == 0)
-    if imgui.Button('Restore stock') then
-        queueCommand('ability', slot, 0)
-    end
-
-    imgui.EndDisabled()
 end
 
-local function renderContents()
-    if not state.context or not state.context.loggedIn then
-        imgui.TextWrapped(state.status)
-        return
+local function canSave(slot)
+    local row = state.rows[slot]
+    if state.choice[1] == row.defaultOption then
+        return row.savedOption ~= 0
     end
 
+    local chosen = getOption(slot, state.choice[1])
+    return chosen and row.savedOption ~= chosen.id and optionDisabledReason(slot, chosen, row) == ''
+end
+
+local function checkTimeout()
     if state.pending and getTick() - state.pending.sentAt >= requestTimeout then
         local slot = state.pending.slot
         state.pending = nil
         state.options[slot] = nil
         state.status = 'The server did not reply. Refresh this priority to reload its choices.'
     end
-
-    imgui.BeginDisabled(state.pending ~= nil)
-    if imgui.Button('Refresh priority') then
-        requestSlot(state.selectedSlot[1])
-    end
-
-    imgui.EndDisabled()
-    imgui.Separator()
-
-    imgui.BeginDisabled(state.pending ~= nil)
-    renderSlotSelector()
-    imgui.EndDisabled()
-    imgui.Separator()
-    imgui.BeginDisabled(state.pending ~= nil)
-    renderAbilityChoices()
-    imgui.EndDisabled()
-    imgui.Separator()
-    imgui.TextWrapped(state.status)
 end
+
+local view =
+{
+    name = 'Valaineral',
+    first = firstSlot,
+    last = lastSlot,
+    label = makeSlotLabel,
+    select = selectSlot,
+    checkTimeout = checkTimeout,
+    refresh = requestSlot,
+    ready = function()
+        return true
+    end,
+
+    hasRow = function(slot)
+        return state.rows[slot]
+    end,
+
+    condition = renderCondition,
+    action = renderAction,
+    canSave = canSave,
+    save = function(slot)
+        local choice = state.choice[1]
+        queueCommand('ability', slot, choice == state.rows[slot].defaultOption and 0 or choice)
+    end,
+
+    canLoadStock = function()
+        return true
+    end,
+
+    loadStock = function(slot)
+        state.choice[1] = state.rows[slot].defaultOption
+    end,
+}
 
 local editor = {}
 
@@ -415,20 +397,7 @@ function editor.handleMessage(message)
 end
 
 function editor.render()
-    if not state.opened[1] then
-        return
-    end
-
-    imgui.SetNextWindowSize({ 760, 480 }, ImGuiCond_FirstUseEver)
-    if imgui.Begin('Valaineral Job Abilities', state.opened) then
-        renderContents()
-    end
-
-    imgui.End()
-    if not state.opened[1] then
-        clearData()
-        state.status = 'Open this window to load Valaineral job ability rows.'
-    end
+    layout.window(state, view, editor.closeWindow)
 end
 
 return editor

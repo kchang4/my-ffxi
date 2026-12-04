@@ -1,4 +1,5 @@
 local imgui = require('imgui')
+local layout = require('gambit_editor')
 
 local slotCount = 18
 local requestTimeout = 8000
@@ -214,6 +215,23 @@ local function parseBook(message)
     }
 end
 
+local function parseActionExtra(value)
+    if not value then
+        return nil, nil
+    end
+
+    local category, side = value:match('^(%d+):([%a]+)$')
+    return tonumber(category), side
+end
+
+local function setDraft(tuple)
+    state.draft = copyTuple(tuple)
+    local action = tuple and getCatalogEntry('A', tuple.action)
+    if action then
+        state.selectedCategory[1] = parseActionExtra(action.extra) or 1
+    end
+end
+
 local function loadDraft(slot)
     local row = state.bookBySlot[slot]
     if not row then
@@ -222,26 +240,17 @@ local function loadDraft(slot)
     end
 
     if state.mode == 'custom' and row.custom then
-        state.draft = copyTuple(row.custom)
+        setDraft(row.custom)
         state.status = string.format('Priority %02d is saved in your custom list.', slot)
         return
     end
 
-    state.draft = copyTuple(row.stock)
+    setDraft(row.stock)
     if state.mode == 'custom' then
         state.status = string.format('Priority %02d is empty in your custom list. The draft is copied from stock and is not saved until you click Save.', slot)
     else
         state.status = string.format('Priority %02d is using its stock rule.', slot)
     end
-end
-
-local function parseActionExtra(value)
-    if not value then
-        return nil, nil
-    end
-
-    local category, side = value:match('^(%d+):([%a]+)$')
-    return tonumber(category), side
 end
 
 local function getActionCategories()
@@ -701,55 +710,17 @@ local function statusForRow(slot, row)
     return string.format('%02d - %s', slot, name)
 end
 
-local function renderSlotList()
-    imgui.BeginDisabled(state.pending ~= nil)
-    imgui.BeginChild('Kupipi priority slots', { 235, 330 }, true)
-    for slot = 1, slotCount do
-        imgui.PushID(slot)
-        local label = statusForRow(slot, state.bookBySlot[slot])
-        if imgui.Selectable(label, state.selectedSlot[1] == slot) then
-            state.selectedSlot[1] = slot
-            if state.bookBySlot[slot] then
-                loadDraft(slot)
-            elseif not state.pending then
-                state.draft = nil
-                requestShow(slot)
-            end
-        end
-
-        imgui.PopID()
+local function selectSlot(slot)
+    if state.bookBySlot[slot] then
+        loadDraft(slot)
+    else
+        state.draft = nil
+        requestShow(slot)
     end
-
-    imgui.EndChild()
-    imgui.EndDisabled()
 end
 
-local function renderRuleEditor()
-    local slot = state.selectedSlot[1]
-    local row = state.bookBySlot[slot]
-    if not row then
-        imgui.TextDisabled(string.format('Load priority %02d to edit its rule.', slot))
-        return
-    end
-
-    imgui.TextUnformatted(string.format('Priority %02d', slot))
-    if state.mode == 'custom' and not row.custom then
-        imgui.TextDisabled('EMPTY custom slot. The current draft copies the stock rule and remains unsaved until you click Save.')
-    elseif state.mode == 'custom' then
-        imgui.TextUnformatted('This row is saved in your custom list.')
-    else
-        imgui.TextUnformatted('The stock list is active for this character.')
-    end
-
-    local stockState = row.legacyEnabled and 'enabled' or 'disabled'
-    imgui.TextWrapped(string.format('Legacy stock rule, used only in stock/default mode: %s.', stockState))
-    imgui.Separator()
-    if not state.draft then
-        imgui.TextDisabled('This stock row has no rule to load.')
-        return
-    end
-
-    renderCatalogCombo('IF target', 'T', state.draft.target[1], function(id)
+local function renderCondition()
+    renderCatalogCombo('Target', 'T', state.draft.target[1], function(id)
         state.draft.target[1] = id
         markDirty()
     end)
@@ -770,7 +741,9 @@ local function renderRuleEditor()
     end)
 
     renderArgument()
+end
 
+local function renderAction()
     local actionCategories = getActionCategories()
     local categoryPreview = 'Choose action category'
     for _, category in ipairs(actionCategories) do
@@ -789,7 +762,7 @@ local function renderRuleEditor()
         imgui.EndCombo()
     end
 
-    renderCatalogCombo('THEN action', 'A', state.draft.action[1], function(id)
+    renderCatalogCombo('Action', 'A', state.draft.action[1], function(id)
         state.draft.action[1] = id
         markDirty()
     end, true)
@@ -813,8 +786,6 @@ local function renderRuleEditor()
 end
 
 local function renderWindowControls()
-    local disabled = state.pending ~= nil
-    imgui.BeginDisabled(disabled)
     if imgui.RadioButton('Use stock list', state.mode == 'default') and state.mode ~= 'default' then
         queueBookCommand('mode', state.selectedSlot[1], 'default')
         state.pending.mode = 'default'
@@ -825,38 +796,19 @@ local function renderWindowControls()
         queueBookCommand('mode', state.selectedSlot[1], 'custom')
         state.pending.mode = 'custom'
     end
-
-    imgui.SameLine()
-    if imgui.Button('Refresh book') then
-        startOpen(state.selectedSlot[1])
-    end
-
-    imgui.EndDisabled()
 end
 
-local function renderEditorButtons()
-    local row = state.bookBySlot[state.selectedSlot[1]]
-    local canMutate = state.pending == nil and state.mode == 'custom' and row ~= nil
-    imgui.BeginDisabled(not canMutate)
-    if imgui.Button('Load stock row') then
-        state.draft = copyTuple(row.stock)
-        state.status = string.format('Priority %02d draft copied from stock. The custom slot stays empty until you click Save.', state.selectedSlot[1])
-    end
+local function canLoadStock(slot)
+    return state.mode == 'custom' and state.bookBySlot[slot].stock ~= nil
+end
 
+local function renderClearButton(slot)
     imgui.SameLine()
-    imgui.BeginDisabled(not tupleIsSavable())
-    if imgui.Button('Save') then
-        sendMutation('set')
-    end
-
-    imgui.EndDisabled()
-    imgui.SameLine()
-    imgui.BeginDisabled(not row or not row.custom)
+    imgui.BeginDisabled(state.pending ~= nil or state.mode ~= 'custom' or not state.bookBySlot[slot].custom)
     if imgui.Button('Clear custom row') then
         sendMutation('clear')
     end
 
-    imgui.EndDisabled()
     imgui.EndDisabled()
 end
 
@@ -875,12 +827,7 @@ local function renderCatalogPanel()
     imgui.EndChild()
 end
 
-local function renderContents()
-    if not state.context or not state.context.loggedIn then
-        imgui.TextWrapped(state.status)
-        return
-    end
-
+local function checkTimeout()
     if state.pending and getTick() - state.pending.sentAt >= requestTimeout then
         local catalogFailed = state.pending.operation == 'open'
         state.pending = nil
@@ -891,45 +838,47 @@ local function renderContents()
 
         state.status = 'The server did not reply. Refresh the book to load the saved profile.'
     end
-
-    renderWindowControls()
-    imgui.Separator()
-
-    if not state.catalogReady then
-        imgui.TextWrapped(state.status)
-        if not state.pending then
-            if imgui.Button('Load catalog') then
-                startOpen(state.selectedSlot[1])
-            end
-        end
-
-        return
-    end
-
-    if state.mode == 'default' then
-        imgui.TextWrapped('Stock/default mode uses the server profile. Custom priorities are stored separately and begin empty.')
-    elseif state.mode == 'custom' then
-        imgui.TextWrapped('Custom mode uses only saved custom rows. Empty priorities are skipped.')
-    end
-
-    imgui.BeginDisabled(state.pending ~= nil)
-    if imgui.BeginChild('Kupipi editor columns', { 0, 355 }, false) then
-        renderSlotList()
-        imgui.SameLine()
-        if imgui.BeginChild('Kupipi rule details', { 0, 330 }, true) then
-            renderRuleEditor()
-            renderEditorButtons()
-        end
-
-        imgui.EndChild()
-    end
-
-    imgui.EndChild()
-    imgui.EndDisabled()
-    renderCatalogPanel()
-    imgui.Separator()
-    imgui.TextWrapped(state.status)
 end
+
+local view =
+{
+    name = 'Kupipi',
+    first = 1,
+    last = slotCount,
+    label = function(slot)
+        return statusForRow(slot, state.bookBySlot[slot])
+    end,
+
+    select = selectSlot,
+    checkTimeout = checkTimeout,
+    refresh = startOpen,
+    mode = renderWindowControls,
+    ready = function()
+        return state.catalogReady
+    end,
+
+    hasRow = function(slot)
+        return state.bookBySlot[slot] and state.draft
+    end,
+
+    condition = renderCondition,
+    action = renderAction,
+    canSave = function()
+        return state.mode == 'custom' and tupleIsSavable()
+    end,
+
+    save = function()
+        sendMutation('set')
+    end,
+
+    canLoadStock = canLoadStock,
+    loadStock = function(slot)
+        setDraft(state.bookBySlot[slot].stock)
+    end,
+
+    extraButtons = renderClearButton,
+    reference = renderCatalogPanel,
+}
 
 local editor = {}
 
@@ -1159,20 +1108,7 @@ function editor.handleMessage(message)
 end
 
 function editor.render()
-    if not state.opened[1] then
-        return
-    end
-
-    imgui.SetNextWindowSize({ 820, 640 }, ImGuiCond_FirstUseEver)
-    if imgui.Begin('Kupipi Priority Book', state.opened) then
-        renderContents()
-    end
-
-    imgui.End()
-    if not state.opened[1] then
-        clearTransientState()
-        state.status = 'Open this window to load Kupipi priority rules.'
-    end
+    layout.window(state, view, editor.closeWindow)
 end
 
 return editor

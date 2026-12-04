@@ -27,7 +27,9 @@ Select a Trust in the editor to read that character's saved values. **Group atta
 
 Resummon to apply **Party cures** and **Fight distance**. Valaineral's routine party cure triggers below 50% HP by default, 70% for Earlier, or 25% for Later. Kupipi's corresponding thresholds are 75%, 90%, and 50%. Her separate emergency cure rule triggers below 25%. Ranged spacing uses the server's existing six-yalm positioning behavior.
 
-Valaineral has stock gambit toggles and a job ability picker. Kupipi has an editable priority list. Resummon after making changes to rebuild the active combat rules. Normal level checks, recasts, special listeners and weapon-skill logic still apply. The pull opener is a separate explicit order.
+Choose **Edit gambits** for either Trust. Select a **Priority slot**, read or edit its **IF** condition, choose its **THEN** action, and click **Save**. **Load stock row** copies the default into the draft for that priority. Click **Save** to apply it. Switching Trusts in the main window switches the open editor and discards unsaved edits. **Enable or disable stock rules** opens the original rule toggles.
+
+Kupipi supports custom spell rules. Valaineral supports changing the job ability on his stock ability rules. His target, condition and timing appear as read-only fields. Resummon after saving to rebuild combat rules.
 
 ## Build Kupipi's rules
 
