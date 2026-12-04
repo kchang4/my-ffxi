@@ -79,6 +79,7 @@
 #include "utils/serverutils.h"
 #include "utils/synergyutils.h"
 #include "utils/synthutils.h"
+#include "utils/trustutils.h"
 #include "utils/zoneutils.h"
 
 #include "ability.h"
@@ -99,6 +100,7 @@
 #include "items/transactions/npc_trade.h"
 #include "map/navmesh/navmesh.h"
 #include "map_engine.h"
+#include "mob_spell_list.h"
 #include "mobskill.h"
 #include "monstrosity.h"
 #include "packets/s2c/0x039_mapschedulor.h"
@@ -401,6 +403,7 @@ void init(IPP mapIPP, bool isRunningInCI)
     lua.set_function("GetReadOnlyItem", &luautils::GetReadOnlyItem);
     lua.set_function("GetAbility", &luautils::GetAbility);
     lua.set_function("GetSpell", &luautils::GetSpell);
+    lua.set_function("GetTrustSpellLevels", &luautils::GetTrustSpellLevels);
     lua.set_function("SelectDailyItem", &luautils::SelectDailyItem);
     lua.set_function("GetContainerFilenamesList", &luautils::GetContainerFilenamesList);
     lua.set_function("GetCachedInstanceScript", &luautils::GetCachedInstanceScript);
@@ -5892,6 +5895,23 @@ auto GetSpell(uint16 id) -> CSpell*
     TracyZoneScoped;
 
     return spell::GetSpell(static_cast<SpellID>(id));
+}
+
+auto GetTrustSpellLevels(uint16 trustId) -> sol::table
+{
+    auto result = lua.create_table();
+    if (const auto* list = trustutils::GetTrustSpellList(trustId))
+    {
+        for (const auto& entry : list->m_spellList)
+        {
+            if (auto* spell = spell::GetSpell(entry.spellId))
+            {
+                result[static_cast<uint16>(entry.spellId)] = lua.create_table_with(
+                    "minLevel", entry.min_level, "maxLevel", entry.max_level, "family", static_cast<uint16>(spell->getSpellFamily()), "name", spell->getName(), "targetFlags", static_cast<uint16>(spell->getValidTarget()), "isDebuff", spell->isDebuff(), "isRaise", spell->isRaise());
+            }
+        }
+    }
+    return result;
 }
 
 auto NearLocation(const sol::table& table, float radius, float theta) -> sol::table

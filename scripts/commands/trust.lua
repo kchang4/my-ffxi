@@ -120,6 +120,24 @@ commandObj.onTrigger = function(player, input)
 
     input = string.lower(string.match(input, '^%s*(.-)%s*$'))
 
+    local abilityTrust, abilitySlot = string.match(input, '^abilities%s+(%S+)%s+(%S+)$')
+    if abilityTrust then
+        require('scripts/globals/smart_trust_abilities').command(player, abilityTrust, abilitySlot, nil)
+        return
+    end
+
+    local saveAbilityTrust, saveAbilitySlot, abilityOption = string.match(input, '^ability%s+(%S+)%s+(%S+)%s+(%S+)$')
+    if saveAbilityTrust then
+        require('scripts/globals/smart_trust_abilities').command(player, saveAbilityTrust, saveAbilitySlot, abilityOption)
+        return
+    end
+
+    local bookInput = input:match('^book (.+)$')
+    if bookInput then
+        require('scripts/globals/kupipi_gambits').command(player, bookInput)
+        return
+    end
+
     if input == 'stop' then
         local trusts = getOwnedTrusts(player)
         if #trusts == 0 then
@@ -284,7 +302,7 @@ commandObj.onTrigger = function(player, input)
         return
     end
 
-    sendError(player, 'syntax', 'Use !trust show/config/rules/rule, attack, stop, or <name> pull.')
+    sendError(player, 'syntax', 'Use !trust show/config/rules/rule/abilities/ability, attack, stop, or <name> pull.')
 end
 
 return commandObj

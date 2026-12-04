@@ -5,6 +5,8 @@ addon.desc = 'Configure and command Valaineral and Kupipi.'
 
 require('common')
 local imgui = require('imgui')
+local kupipiEditor = require('kupipi_editor')
+local valaineralAbilities = require('valaineral_abilities')
 local names = { 'valaineral', 'kupipi' }
 local selected = { 0 }
 local opened = { false }
@@ -50,6 +52,11 @@ ashita.events.register('command', 'smarttrusts_command', function(e)
     if e.command:lower():match('^/smarttrusts%s*$') then
         e.blocked = true
         opened[1] = not opened[1]
+        if not opened[1] then
+            kupipiEditor.closeWindow()
+            valaineralAbilities.closeWindow()
+        end
+
         character = nil
     end
 end)
@@ -61,6 +68,13 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
     end
 
     local message = e.data:sub(24):match('^[^%z]*')
+    local kupipiHandled = kupipiEditor.handleMessage(message)
+    local abilityHandled = valaineralAbilities.handleMessage(message)
+    if kupipiHandled or abilityHandled then
+        e.blocked = true
+        return
+    end
+
     local result = message:match('^TRUSTOK|%a+|(.+)$')
     if result then
         status = result
@@ -71,6 +85,10 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
     local err = message:match('^TRUSTERR|(.+)$')
     if err then
         local code, detail = err:match('^(%w+)|(.+)$')
+        if code == 'book' or code == 'ability' or code == 'abilities' then
+            return
+        end
+
         status = detail or err
         if
             not code or
@@ -144,17 +162,34 @@ end)
 
 ashita.events.register('d3d_present', 'smarttrusts_window', function()
     if not opened[1] then
+        if kupipiEditor.isOpen() then
+            kupipiEditor.closeWindow()
+        end
+
+        if valaineralAbilities.isOpen() then
+            valaineralAbilities.closeWindow()
+        end
+
         return
     end
 
-    local playerId = AshitaCore:GetMemoryManager():GetParty():GetMemberServerId(0)
-    if character ~= playerId then
-        character = playerId
+    local player = AshitaCore:GetMemoryManager():GetPlayer()
+    local party = AshitaCore:GetMemoryManager():GetParty()
+    local playerId = party:GetMemberServerId(0)
+    local playerName = party:GetMemberName(0) or ''
+    local zone = party:GetMemberZone(0) or 0
+    local loggedIn = player:GetLoginStatus() == 2 and playerId ~= 0 and playerName ~= ''
+    kupipiEditor.setContext(playerId, playerName, zone, loggedIn)
+    valaineralAbilities.setContext(playerId, playerName, zone, loggedIn)
+
+    local characterKey = string.format('%d:%s', playerId, playerName)
+    if character ~= characterKey then
+        character = characterKey
         draft = nil
         gambits = nil
         pending = nil
         status = 'Log in to load your Trust profiles.'
-        if playerId ~= 0 then
+        if loggedIn then
             request('load')
         end
     end
@@ -167,7 +202,7 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
     end
 
     if imgui.Begin('Smart Trusts', opened, ImGuiWindowFlags_AlwaysAutoResize) then
-        if playerId ~= 0 then
+        if loggedIn then
             if not pending and imgui.Combo('Trust', selected, 'Valaineral\0Kupipi\0\0') then
                 draft = nil
                 gambits = nil
@@ -222,6 +257,14 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
                 end
             end
 
+            if selected[1] == 1 and not pending and imgui.Button('Edit Kupipi priority book') then
+                kupipiEditor.openWindow()
+            end
+
+            if selected[1] == 0 and not pending and imgui.Button('Edit Valaineral job abilities') then
+                valaineralAbilities.openWindow()
+            end
+
             imgui.Separator()
             if imgui.Button('Attack target') then
                 AshitaCore:GetChatManager():QueueCommand(1, '/say !trust attack <t>')
@@ -241,4 +284,13 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
     end
 
     imgui.End()
+    if opened[1] then
+        kupipiEditor.render()
+        valaineralAbilities.render()
+    elseif kupipiEditor.isOpen() then
+        kupipiEditor.closeWindow()
+        valaineralAbilities.closeWindow()
+    elseif valaineralAbilities.isOpen() then
+        valaineralAbilities.closeWindow()
+    end
 end)

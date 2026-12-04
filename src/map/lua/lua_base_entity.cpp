@@ -16278,6 +16278,28 @@ auto CLuaBaseEntity::spawnTrust(uint16 trustId) -> CBaseEntity*
     return trustutils::SpawnTrust(static_cast<CCharEntity*>(m_PBaseEntity), trustId);
 }
 
+void CLuaBaseEntity::setTrustAbilityLevels(const sol::table& grants)
+{
+    auto* trust = dynamic_cast<CTrustEntity*>(m_PBaseEntity);
+    if (!trust)
+    {
+        return;
+    }
+
+    CTrustEntity::AbilityLevels levels;
+    for (const auto& [id, level] : grants)
+    {
+        if (!id.is<uint16>() || !level.is<uint8>() || level.as<uint8>() == 0 || !ability::GetAbility(id.as<uint16>()))
+        {
+            ShowError("Invalid job ability grant for trust %u", trust->trustID());
+            trust->setAbilityLevels({});
+            return;
+        }
+        levels.emplace(id.as<uint16>(), level.as<uint8>());
+    }
+    trust->setAbilityLevels(std::move(levels));
+}
+
 auto CLuaBaseEntity::orderTrust(const sol::object& trust, const std::string& action, const sol::object& target) -> bool
 {
     auto* PMaster = dynamic_cast<CCharEntity*>(m_PBaseEntity);
@@ -21510,6 +21532,7 @@ void CLuaBaseEntity::Register()
     // Trust related
     SOL_REGISTER("spawnTrust", CLuaBaseEntity::spawnTrust);
     SOL_REGISTER("orderTrust", CLuaBaseEntity::orderTrust);
+    SOL_REGISTER("setTrustAbilityLevels", CLuaBaseEntity::setTrustAbilityLevels);
     SOL_REGISTER("clearTrusts", CLuaBaseEntity::clearTrusts);
     SOL_REGISTER("getTrustID", CLuaBaseEntity::getTrustID);
     SOL_REGISTER("trustPartyMessage", CLuaBaseEntity::trustPartyMessage);

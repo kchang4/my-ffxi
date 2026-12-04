@@ -32,6 +32,7 @@
 #include "entities/char_entity.h"
 #include "entities/trust_entity.h"
 #include "items/item_weapon.h"
+#include "mob_spell_list.h"
 #include "player_controller.h"
 #include "recast_container.h"
 #include "status_effect_container.h"
@@ -183,7 +184,8 @@ auto CTrustController::Order(CCharEntity* PMaster, std::string_view action, CBat
         return true;
     }
 
-    auto order = OrderState::None;
+    auto* trust = static_cast<CTrustEntity*>(POwner);
+    auto  order = OrderState::None;
     if (action == "attack")
     {
         order = OrderState::Attack;
@@ -192,11 +194,16 @@ auto CTrustController::Order(CCharEntity* PMaster, std::string_view action, CBat
     {
         order = OrderState::PullMelee;
     }
-    else if (action == "pull-ability" && static_cast<CTrustEntity*>(POwner)->trustID() == static_cast<uint32>(SpellID::Valaineral) && POwner->GetMLevel() >= 5)
+    else if (action == "pull-ability" && trust->trustID() == static_cast<uint32>(SpellID::Valaineral) &&
+             trust->canUseRegisteredAbility(ABILITY_PROVOKE))
     {
         order = OrderState::PullAbility;
     }
-    else if (action == "pull-spell" && static_cast<CTrustEntity*>(POwner)->trustID() == static_cast<uint32>(SpellID::Kupipi) && POwner->GetMLevel() >= 13)
+    else if (action == "pull-spell" && trust->trustID() == static_cast<uint32>(SpellID::Kupipi) &&
+             trust->m_SpellListContainer && std::ranges::any_of(trust->m_SpellListContainer->m_spellList, [level = POwner->GetMLevel()](const MobSpell_t& spell)
+                                                                {
+                                                                    return spell.spellId == SpellID::Slow && level >= spell.min_level && level <= spell.max_level;
+                                                                }))
     {
         order = OrderState::PullSpell;
     }
@@ -884,6 +891,11 @@ void CTrustController::PathOutToDistance(const CBattleEntity* PTarget, const flo
 auto CTrustController::Ability(const EntityId target, uint16 abilityid) -> bool
 {
     TracyZoneScoped;
+
+    if (!static_cast<CTrustEntity*>(POwner)->canUseRegisteredAbility(abilityid))
+    {
+        return false;
+    }
 
     if (POwner->PRecastContainer->HasRecast(xi::RecastType::Ability, static_cast<xi::Recast>(abilityid), 0s))
     {

@@ -27,7 +27,26 @@ Select a Trust in the editor to read that character's saved values. **Group atta
 
 Resummon to apply **Party cures** and **Fight distance**. Valaineral's routine party cure triggers below 50% HP by default, 70% for Earlier, or 25% for Later. Kupipi's corresponding thresholds are 75%, 90%, and 50%. Her separate emergency cure rule triggers below 25%. Ranged spacing uses the server's existing six-yalm positioning behavior.
 
-**Edit combat gambits** shows the Trust's existing rules in their normal evaluation order. Toggle a rule to save that choice immediately. Resummon to rebuild the active gambit list. Normal level checks, recasts, special listeners, and weapon-skill logic still apply. A pull opener is a separate explicit order, so it can be selected independently of the corresponding combat gambit.
+Valaineral has stock gambit toggles and a job ability picker. Kupipi has an editable priority list. Resummon after making changes to rebuild the active combat rules. Normal level checks, recasts, special listeners and weapon-skill logic still apply. The pull opener is a separate explicit order.
+
+## Build Kupipi's rules
+
+Select Kupipi and open her gambit editor. **Use stock list** starts with her server defaults and uses the profile's routine cure threshold. **Use custom list** selects this character's independent 18 priorities. It starts empty. Switching back to stock preserves the saved custom rules.
+
+1. Choose a priority. Lower numbers are evaluated first across all four action sections. An empty slot offers the corresponding stock rule as a starting draft.
+2. Choose **IF target** and **condition**. For a status condition, choose a named effect. For a percentage, enter a whole number from 0 to 100.
+3. Choose an action section and **THEN action**. Healing and waking includes Cure I through VI and highest available Cure. Protection includes Protectra and Shellra. Status removal includes spells such as Poisona and Erase. Enemy debuffs includes Paralyze, Slow and Flash.
+4. Choose the extra retry delay (0, 15, 30, 60, 120 or 300 seconds), save the slot, and resummon Kupipi. A zero delay uses the normal combat and spell recast checks.
+
+For example, choose Party member, Has status effect, Poison, Status removal, and Poisona. Kupipi attempts Poisona when she finds a party member with Poison. A higher-priority emergency rule can check for a party member below 25% HP and cast the highest available Cure.
+
+Spell choices and unlock levels come from Kupipi's assigned LSB spell list. The label on Cure IV shows level 41 on the stock server. Players can prepare a higher-level rule in advance. At execution the server checks the Trust and the spell. The catalog also shows LSB options specific to other Trusts, unavailable action types, and unimplemented choices with an explanation.
+
+## Choose a job ability for Valaineral
+
+Select one of his job ability rules. The editor shows the existing condition and the actions his server script grants. The stock level requirements are Provoke at 5, Sentinel at 30, Chivalry and Defender at 50, Rampart at 62, Majesty at 70, and Fealty and Divine Emblem at 75.
+
+Both the rule and the replacement ability must be unlocked. The server reads the summoned Trust's level, or the character's effective main level when planning without Valaineral summoned. For example, a level 30 Valaineral can use Sentinel in his Provoke row. If you subsequently summon him at level 20, that saved replacement stays in your profile and the row is skipped. Restore the stock choice to return the row to Provoke. Kupipi's script grants her no job abilities.
 
 ## In-game verification
 

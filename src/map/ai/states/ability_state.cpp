@@ -30,6 +30,7 @@
 #include "entities/char_entity.h"
 #include "entities/mob_entity.h"
 #include "entities/pet_entity.h"
+#include "entities/trust_entity.h"
 #include "lua/luautils.h"
 #include "packets/s2c/0x028_battle2.h"
 #include "packets/s2c/0x029_battle_message.h"
@@ -249,6 +250,11 @@ auto CAbilityState::CanUseAbility() const -> bool
     CBaseEntity* PTarget  = target().resolve();
 
     std::unique_ptr<CBasicPacket> errMsg;
+
+    if (const auto* trust = dynamic_cast<const CTrustEntity*>(m_PEntity); trust && !trust->canUseRegisteredAbility(m_abilityId))
+    {
+        return false;
+    }
 
     if (auto* PChar = dynamic_cast<CCharEntity*>(m_PEntity))
     {

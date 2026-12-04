@@ -25,6 +25,8 @@
 #include <map/entities/mob_entity.h>
 
 #include <common/types/flag.h>
+#include <map>
+#include <optional>
 
 class CCharEntity;
 
@@ -39,6 +41,9 @@ public:
     DISALLOW_COPY_AND_MOVE(CTrustEntity);
 
     auto trustID() const -> uint32;
+    using AbilityLevels = std::map<uint16, uint8>;
+    void setAbilityLevels(AbilityLevels levels);
+    auto canUseRegisteredAbility(uint16 abilityId) const -> bool;
 
     auto shieldSize() -> int8;
 
@@ -67,7 +72,8 @@ public:
     auto GetUntargetable() const -> bool override;
 
 private:
-    uint32         trustID_{};
-    bool           released_{};
-    IsPassiveTrust passiveTrust_ = IsPassiveTrust::No;
+    std::optional<AbilityLevels> abilityLevels_;
+    uint32                       trustID_{};
+    bool                         released_{};
+    IsPassiveTrust               passiveTrust_ = IsPassiveTrust::No;
 };

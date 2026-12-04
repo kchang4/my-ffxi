@@ -3,6 +3,7 @@
 -----------------------------------
 require('scripts/globals/smart_trusts')
 local smartRules = require('scripts/globals/smart_trust_rules')
+local smartAbilities = require('scripts/globals/smart_trust_abilities')
 
 ---@type TSpellTrust
 local spellObject = {}
@@ -23,7 +24,8 @@ end
 spellObject.onMobSpawn = function(mob)
     xi.trust.message(mob, xi.trust.messageOffset.SPAWN)
 
-    local addGambit = smartRules.forTrust(mob, 'valaineral')
+    mob:setTrustAbilityLevels(smartAbilities.getAbilityLevels('valaineral'))
+    local addGambit = smartAbilities.forTrust(mob, 'valaineral', smartRules.forTrust(mob, 'valaineral'))
     local master = mob:getMaster()
     local profile = xi.smartTrusts.getProfile(master, 'valaineral')
     local cureThreshold = xi.smartTrusts.getCureThreshold('valaineral', profile.cure)
@@ -59,33 +61,16 @@ spellObject.onMobSpawn = function(mob)
         addGambit(1, ai.t.TARGET, { ai.c.VAL_URIEL_CHECK, 0 }, { ai.r.MS, ai.s.SPECIFIC, xi.mobSkill.URIEL_BLADE_1 })
     end
 
-    if lvl >= 5 then
-        addGambit(2, ai.t.SELF, { ai.c.ALWAYS, 0 }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.PROVOKE })
-    end
-
-    if lvl >= 30 then
-        addGambit(3, ai.t.SELF, { ai.c.NOT_STATUS, xi.effect.SENTINEL }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.SENTINEL })
-    end
-
-    if lvl >= 50 then
-        addGambit(4, ai.t.SELF, { { ai.c.MPP_LT,         50             }, { ai.c.TP_GTE,     1000               } }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.CHIVALRY })
-        addGambit(5, ai.t.SELF, { { ai.c.JA_ON_COOLDOWN, xi.ja.SENTINEL }, { ai.c.NOT_STATUS, xi.effect.SENTINEL } }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.DEFENDER })
-    end
-
-    if lvl >= 62 then
-        addGambit(6, ai.t.TARGET, { ai.c.STATUS, xi.effect.MANAFONT    }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.RAMPART })
-        addGambit(7, ai.t.TARGET, { ai.c.STATUS, xi.effect.CHAINSPELL  }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.RAMPART })
-        addGambit(8, ai.t.TARGET, { ai.c.STATUS, xi.effect.ASTRAL_FLOW }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.RAMPART })
-    end
-
-    if lvl >= 70 then
-        addGambit(9, ai.t.SELF, { ai.c.NOT_STATUS, xi.effect.MAJESTY }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.MAJESTY })
-    end
-
-    if lvl >= 75 then
-        addGambit(10, ai.t.TARGET, { ai.c.CASTING_DEBUFF, 0               }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.FEALTY        })
-        addGambit(11, ai.t.TARGET, { ai.c.NOT_STATUS,     xi.effect.FLASH }, { ai.r.JA, ai.s.SPECIFIC, xi.ja.DIVINE_EMBLEM })
-    end
+    addGambit(2, ai.t.SELF, { ai.c.ALWAYS, 0 })
+    addGambit(3, ai.t.SELF, { ai.c.NOT_STATUS, xi.effect.SENTINEL })
+    addGambit(4, ai.t.SELF, { { ai.c.MPP_LT,         50             }, { ai.c.TP_GTE,     1000               } })
+    addGambit(5, ai.t.SELF, { { ai.c.JA_ON_COOLDOWN, xi.ja.SENTINEL }, { ai.c.NOT_STATUS, xi.effect.SENTINEL } })
+    addGambit(6, ai.t.TARGET, { ai.c.STATUS, xi.effect.MANAFONT    })
+    addGambit(7, ai.t.TARGET, { ai.c.STATUS, xi.effect.CHAINSPELL  })
+    addGambit(8, ai.t.TARGET, { ai.c.STATUS, xi.effect.ASTRAL_FLOW })
+    addGambit(9, ai.t.SELF, { ai.c.NOT_STATUS, xi.effect.MAJESTY })
+    addGambit(10, ai.t.TARGET, { ai.c.CASTING_DEBUFF, 0               })
+    addGambit(11, ai.t.TARGET, { ai.c.NOT_STATUS,     xi.effect.FLASH })
 
     addGambit(12, ai.t.SELF,   { ai.c.NOT_STATUS, xi.effect.PROTECT  }, { ai.r.MA, ai.s.HIGHEST, xi.magic.spellFamily.PROTECT })
     addGambit(13, ai.t.TARGET, { ai.c.NOT_STATUS, xi.effect.FLASH    }, { ai.r.MA, ai.s.SPECIFIC, xi.magic.spell.FLASH        })

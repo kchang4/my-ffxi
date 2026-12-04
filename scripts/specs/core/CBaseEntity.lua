@@ -3498,6 +3498,10 @@ end
 function CBaseEntity:orderTrust(trust, action, target)
 end
 
+---@param grants table<integer, integer> Trust job ability IDs and minimum Trust levels
+function CBaseEntity:setTrustAbilityLevels(grants)
+end
+
 ---@return nil
 function CBaseEntity:clearTrusts()
 end

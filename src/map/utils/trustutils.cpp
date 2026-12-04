@@ -152,6 +152,17 @@ HashMap<uint16, std::unique_ptr<TrustData>> g_PTrustData;
 
 } // namespace
 
+auto trustutils::GetTrustSpellList(uint16 trustId) -> const CMobSpellList*
+{
+    const auto entry = g_PTrustData.find(trustId);
+    if (entry == g_PTrustData.end())
+    {
+        return nullptr;
+    }
+
+    return mobSpellList::GetMobSpellList(entry->second->spellList);
+}
+
 void trustutils::LoadTrustList()
 {
     const auto rset = db::preparedStmt("SELECT "
