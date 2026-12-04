@@ -16278,6 +16278,34 @@ auto CLuaBaseEntity::spawnTrust(uint16 trustId) -> CBaseEntity*
     return trustutils::SpawnTrust(static_cast<CCharEntity*>(m_PBaseEntity), trustId);
 }
 
+auto CLuaBaseEntity::orderTrust(const sol::object& trust, const std::string& action, const sol::object& target) -> bool
+{
+    auto* PMaster = dynamic_cast<CCharEntity*>(m_PBaseEntity);
+    if (!PMaster || !trust.is<CLuaBaseEntity*>())
+    {
+        return false;
+    }
+
+    auto* PTrust = dynamic_cast<CTrustEntity*>(trust.as<CLuaBaseEntity*>()->GetBaseEntity());
+    if (!PTrust || !PTrust->PAI)
+    {
+        return false;
+    }
+
+    CBattleEntity* PTarget = nullptr;
+    if (target != sol::lua_nil)
+    {
+        if (!target.is<CLuaBaseEntity*>())
+        {
+            return false;
+        }
+        PTarget = dynamic_cast<CBattleEntity*>(target.as<CLuaBaseEntity*>()->GetBaseEntity());
+    }
+
+    auto* controller = dynamic_cast<CTrustController*>(PTrust->PAI->GetController());
+    return controller && controller->Order(PMaster, action, PTarget);
+}
+
 /************************************************************************
  *  Function: clearTrusts()
  *  Purpose :
@@ -21481,6 +21509,7 @@ void CLuaBaseEntity::Register()
 
     // Trust related
     SOL_REGISTER("spawnTrust", CLuaBaseEntity::spawnTrust);
+    SOL_REGISTER("orderTrust", CLuaBaseEntity::orderTrust);
     SOL_REGISTER("clearTrusts", CLuaBaseEntity::clearTrusts);
     SOL_REGISTER("getTrustID", CLuaBaseEntity::getTrustID);
     SOL_REGISTER("trustPartyMessage", CLuaBaseEntity::trustPartyMessage);

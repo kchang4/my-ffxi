@@ -58,6 +58,8 @@ public:
     auto ValidTarget(CBattleEntity* PInitiator, xi::TargetType targetFlags) -> bool override;
     void OnDespawn(CDespawnState&) override;
 
+    auto OnAttack(CBattleEntity* PTarget, action_t& action) -> bool override;
+    void OnAbility(CAbilityState& state, action_t& action) override;
     void OnCastFinished(CMagicState& state, action_t& action) override;
     void OnMobSkillFinished(CMobSkillState& state, action_t& action) override;
     void OnWeaponSkillFinished(CWeaponSkillState& state, action_t& action) override;

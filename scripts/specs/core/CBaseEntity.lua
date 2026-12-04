@@ -3491,6 +3491,13 @@ end
 function CBaseEntity:spawnTrust(trustId)
 end
 
+---@param trust CBaseEntity
+---@param action 'attack'|'stop'|'pull-melee'|'pull-ability'|'pull-spell'
+---@param target CBaseEntity?
+---@return boolean accepted
+function CBaseEntity:orderTrust(trust, action, target)
+end
+
 ---@return nil
 function CBaseEntity:clearTrusts()
 end

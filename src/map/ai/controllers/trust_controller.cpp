@@ -21,7 +21,10 @@
 
 #include "trust_controller.h"
 
+#include "ability.h"
+#include "action/action.h"
 #include "ai/helpers/gambits_container.h"
+#include "ai/helpers/targetfind.h"
 #include "ai/states/magic_state.h"
 #include "ai/states/range_state.h"
 #include "data/enums/mob_mod.h"
@@ -31,7 +34,12 @@
 #include "items/item_weapon.h"
 #include "player_controller.h"
 #include "recast_container.h"
+#include "status_effect_container.h"
 #include "utils/charutils.h"
+
+#include "common/settings.h"
+
+#include <algorithm>
 
 namespace
 {
@@ -77,6 +85,326 @@ CTrustController::~CTrustController()
     POwner->status     = xi::Status::Disappear;
 }
 
+void CTrustController::Reset()
+{
+    CMobController::Reset();
+    m_Order        = OrderState::None;
+    m_OrderCommand = OrderState::None;
+    m_OrderTarget.clean();
+    m_OrderAttempts       = 0;
+    m_OrderActionFinished = false;
+    m_InTransit           = false;
+}
+
+auto CTrustController::ValidOrderOwner(CCharEntity* PMaster) const -> bool
+{
+    const auto* PTrust = static_cast<CTrustEntity*>(POwner);
+    return PMaster && PTrust->PMaster == PMaster && !PMaster->isDead() && !PMaster->isCharmed &&
+           !PTrust->isDead() && !PTrust->isCharmed && !PTrust->released() &&
+           PTrust->status == xi::Status::Normal && PMaster->status == xi::Status::Normal &&
+           PTrust->loc.zone == PMaster->loc.zone && PTrust->PInstance == PMaster->PInstance &&
+           (PTrust->trustID() == static_cast<uint32>(SpellID::Valaineral) || PTrust->trustID() == static_cast<uint32>(SpellID::Kupipi)) &&
+           std::find(PMaster->PTrusts.begin(), PMaster->PTrusts.end(), PTrust) != PMaster->PTrusts.end();
+}
+
+auto CTrustController::ValidOrderTarget(CMobEntity* PTarget) const -> bool
+{
+    auto* PMaster = dynamic_cast<CCharEntity*>(POwner->PMaster);
+    return ValidOrderOwner(PMaster) && PTarget && PTarget->objtype == TYPE_MOB && !PTarget->PMaster &&
+           !PTarget->isDead() && (PTarget->status == xi::Status::Normal || PTarget->status == xi::Status::Update) && !PTarget->isCharmed &&
+           PTarget->loc.zone == POwner->loc.zone && PTarget->PInstance == POwner->PInstance &&
+           PMaster->PAI->TargetFind->getValidTarget(PTarget, xi::TargetType::Enemy) == PTarget &&
+           POwner->PAI->TargetFind->getValidTarget(PTarget, xi::TargetType::Enemy) == PTarget &&
+           !PTarget->GetUntargetable() && PMaster->IsMobOwner(PTarget) &&
+           distance(PMaster->loc.p, PTarget->loc.p) <= WarpDistance &&
+           distance(PMaster->loc.p, POwner->loc.p) <= WarpDistance &&
+           distance(POwner->loc.p, PTarget->loc.p) <= WarpDistance + CastingDistance &&
+           PMaster->CanSeeTarget(PTarget) && POwner->CanSeeTarget(PTarget);
+}
+
+auto CTrustController::HasPullEnmity(CMobEntity* PTarget) const -> bool
+{
+    const auto* enmity = PTarget->PEnmityContainer->GetEnmityList();
+    const auto  entry  = enmity->find(POwner->id);
+    return entry != enmity->end() && entry->second.active && entry->second.CE + entry->second.VE > 0;
+}
+
+void CTrustController::RecordOrderAction(const action_t& action)
+{
+    const bool matchingAction = (m_Order == OrderState::PullMelee && action.actiontype == ActionCategory::BasicAttack) ||
+                                (m_Order == OrderState::PullAbility && action.actiontype == ActionCategory::AbilityFinish) ||
+                                (m_Order == OrderState::PullSpell && action.actiontype == ActionCategory::MagicFinish);
+    if (!matchingAction)
+    {
+        return;
+    }
+
+    for (const auto& target : action.targets)
+    {
+        if (target.actorId == m_OrderTarget.UniqueNo && !target.results.empty())
+        {
+            m_OrderActionFinished = true;
+            return;
+        }
+    }
+}
+
+void CTrustController::StopOrder()
+{
+    // State cleanup retires executing states safely and preserves unrelated script timers.
+    // Trust gambits dispatch directly, so there is no queued combat command to discard.
+    if (!POwner->isDead() && POwner->status == xi::Status::Normal)
+    {
+        POwner->PAI->ClearStateStack();
+    }
+    POwner->PAI->Internal_Disengage();
+    POwner->PAI->PathFind->Clear();
+    Reset();
+    m_Order              = OrderState::Stop;
+    m_OrderCommand       = OrderState::Stop;
+    m_OrderMasterEngaged = POwner->PMaster && POwner->PMaster->PAI->IsEngaged();
+    m_CombatEndTime      = timer::now();
+}
+
+auto CTrustController::Order(CCharEntity* PMaster, std::string_view action, CBattleEntity* PTarget) -> bool
+{
+    if (!settings::get<bool>("main.ENABLE_SMART_TRUSTS") || !ValidOrderOwner(PMaster))
+    {
+        return false;
+    }
+
+    if (action == "stop")
+    {
+        if (m_Order != OrderState::Stop)
+        {
+            StopOrder();
+            m_OrderCommandTime = timer::now();
+        }
+        return true;
+    }
+
+    auto order = OrderState::None;
+    if (action == "attack")
+    {
+        order = OrderState::Attack;
+    }
+    else if (action == "pull-melee")
+    {
+        order = OrderState::PullMelee;
+    }
+    else if (action == "pull-ability" && static_cast<CTrustEntity*>(POwner)->trustID() == static_cast<uint32>(SpellID::Valaineral) && POwner->GetMLevel() >= 5)
+    {
+        order = OrderState::PullAbility;
+    }
+    else if (action == "pull-spell" && static_cast<CTrustEntity*>(POwner)->trustID() == static_cast<uint32>(SpellID::Kupipi) && POwner->GetMLevel() >= 13)
+    {
+        order = OrderState::PullSpell;
+    }
+
+    auto* PMob = dynamic_cast<CMobEntity*>(PTarget);
+    if (order == OrderState::None || !ValidOrderTarget(PMob))
+    {
+        return false;
+    }
+
+    if (m_OrderCommand == order && m_OrderTarget == PMob && m_OrderTargetGeneration == PMob->spawnGeneration())
+    {
+        return true;
+    }
+
+    if (timer::now() < m_OrderCommandTime + 1s ||
+        (order != OrderState::Attack && (!POwner->PAI->CanChangeState() || HasPullEnmity(PMob))))
+    {
+        return false;
+    }
+
+    if ((order == OrderState::PullAbility && POwner->PRecastContainer->HasRecast(xi::RecastType::Ability, static_cast<xi::Recast>(ABILITY_PROVOKE), 0s)) ||
+        (order == OrderState::PullSpell && POwner->PRecastContainer->Has(xi::RecastType::Magic, static_cast<xi::Recast>(SpellID::Slow))))
+    {
+        return false;
+    }
+
+    // A group attack can arrive during a cure. Finish the current action
+    // before switching targets, while stop still interrupts immediately.
+    if (POwner->PAI->CanChangeState())
+    {
+        StopOrder();
+    }
+    m_Order                 = order;
+    m_OrderCommand          = order;
+    m_OrderTarget           = PMob->entityId();
+    m_OrderTargetGeneration = PMob->spawnGeneration();
+    m_OrderCommandTime      = timer::now();
+    m_OrderDeadline         = timer::now() + 30s;
+    m_OrderRetryTime        = timer::time_point{};
+    m_OrderPathTime         = timer::time_point{};
+    return true;
+}
+
+void CTrustController::MoveOrder(const CBattleEntity* PTarget, const float range)
+{
+    if (!POwner->PAI->CanFollowPath() || POwner->GetSpeed() == 0 || POwner->StatusEffectContainer->HasPreventActionEffect(true))
+    {
+        return;
+    }
+
+    if (distance(POwner->loc.p, PTarget->loc.p) <= range)
+    {
+        POwner->PAI->PathFind->Clear();
+        return;
+    }
+
+    if (m_Tick >= m_OrderPathTime)
+    {
+        // Use the navmesh route, never StepTo or WarpTo, while fetching a mob.
+        POwner->PAI->PathFind->PathTo(PTarget->loc.p, PATHFLAG_RUN);
+        m_OrderPathTime = m_Tick + 1s;
+    }
+    POwner->PAI->PathFind->FollowPath(m_Tick);
+}
+
+auto CTrustController::TickOrder(const timer::time_point tick) -> Task<void>
+{
+    auto* PMaster = dynamic_cast<CCharEntity*>(POwner->PMaster);
+    if (!ValidOrderOwner(PMaster))
+    {
+        StopOrder();
+        co_return;
+    }
+
+    if (m_Order == OrderState::Stop)
+    {
+        if (!POwner->PAI->CanFollowPath() || POwner->GetSpeed() == 0 || POwner->StatusEffectContainer->HasPreventActionEffect(true))
+        {
+            co_return;
+        }
+
+        // A target switch while engaged is not a new engagement cycle.
+        const bool engaged = PMaster->PAI->IsEngaged();
+        if (engaged && !m_OrderMasterEngaged)
+        {
+            m_Order = OrderState::None;
+        }
+        m_OrderMasterEngaged = engaged;
+        co_await DoRoamTick(tick);
+        co_return;
+    }
+
+    auto* PTarget = m_OrderTarget.resolve<CMobEntity>();
+    if (!ValidOrderTarget(PTarget) || PTarget->spawnGeneration() != m_OrderTargetGeneration)
+    {
+        StopOrder();
+        co_return;
+    }
+
+    if (m_Order != OrderState::Attack && tick >= m_OrderDeadline)
+    {
+        StopOrder();
+        co_return;
+    }
+
+    if (POwner->StatusEffectContainer->HasPreventActionEffect(true))
+    {
+        co_return;
+    }
+
+    if (m_Order == OrderState::Attack)
+    {
+        if (!POwner->PAI->CanChangeState())
+        {
+            co_return;
+        }
+
+        if (!POwner->PAI->IsEngaged())
+        {
+            POwner->PAI->Internal_Engage(m_OrderTarget);
+        }
+        else if (POwner->battleTarget() != m_OrderTarget)
+        {
+            POwner->PAI->Internal_ChangeTarget(m_OrderTarget);
+        }
+        if (POwner->PAI->IsEngaged() && POwner->battleTarget() == m_OrderTarget)
+        {
+            co_await DoCombatTick(tick);
+        }
+        co_return;
+    }
+
+    if (m_Order == OrderState::Returning)
+    {
+        MoveOrder(PMaster, RoamDistance);
+        if (distance(POwner->loc.p, PMaster->loc.p) <= RoamDistance)
+        {
+            m_Order = OrderState::Attack;
+            POwner->PAI->Internal_Engage(m_OrderTarget);
+        }
+        co_return;
+    }
+
+    if (m_OrderActionFinished && HasPullEnmity(PTarget))
+    {
+        const auto target     = m_OrderTarget;
+        const auto command    = m_OrderCommand;
+        const auto generation = m_OrderTargetGeneration;
+        StopOrder();
+        m_Order                 = OrderState::Returning;
+        m_OrderCommand          = command;
+        m_OrderTarget           = target;
+        m_OrderTargetGeneration = generation;
+        m_OrderDeadline         = tick + 20s;
+        m_OrderPathTime         = timer::time_point{};
+        co_return;
+    }
+
+    if (m_Order == OrderState::PullMelee)
+    {
+        if (!POwner->PAI->IsEngaged())
+        {
+            POwner->PAI->Internal_Engage(m_OrderTarget);
+        }
+        MoveOrder(PTarget, POwner->GetMeleeRange(PTarget));
+        co_return;
+    }
+
+    if (!POwner->PAI->CanChangeState())
+    {
+        co_return;
+    }
+
+    const auto actionRange = [&]() -> float
+    {
+        if (m_Order == OrderState::PullAbility)
+        {
+            return ability::GetAbility(ABILITY_PROVOKE)->getRange();
+        }
+        return CastingDistance;
+    }();
+
+    MoveOrder(PTarget, actionRange);
+    if (distance(POwner->loc.p, PTarget->loc.p) > actionRange || tick < m_OrderRetryTime)
+    {
+        co_return;
+    }
+
+    if (m_OrderAttempts >= 3)
+    {
+        StopOrder();
+        co_return;
+    }
+
+    ++m_OrderAttempts;
+    m_OrderRetryTime = tick + 3s;
+    if (m_Order == OrderState::PullAbility)
+    {
+        Ability(m_OrderTarget, ABILITY_PROVOKE);
+    }
+    else
+    {
+        Cast(m_OrderTarget, SpellID::Slow);
+    }
+    co_return;
+}
+
 void CTrustController::Despawn()
 {
     POwner->PMaster   = nullptr;
@@ -102,6 +430,20 @@ auto CTrustController::Tick(timer::time_point tick) -> Task<void>
     {
         this->Despawn();
         co_return;
+    }
+
+    if (m_Order != OrderState::None)
+    {
+        if (!settings::get<bool>("main.ENABLE_SMART_TRUSTS"))
+        {
+            StopOrder();
+            m_Order = OrderState::None;
+        }
+        else
+        {
+            co_await TickOrder(tick);
+            co_return;
+        }
     }
 
     const bool nonCombatFollowTrust = PTrust->getMobMod(xi::MobMod::TrustDistance) == TRUST_MOVEMENT_TYPE::NON_COMBAT;
@@ -132,13 +474,13 @@ auto CTrustController::DoCombatTick(timer::time_point tick) -> Task<void>
     setTarget(POwner->GetBattleTarget());
     auto* PTarget = target().resolve<CBattleEntity>();
 
-    if (!PMaster->PAI->IsEngaged())
+    if (m_Order == OrderState::None && !PMaster->PAI->IsEngaged())
     {
         PTrust->PAI->Internal_Disengage();
         m_CombatEndTime = m_Tick;
     }
 
-    if (PMaster && PMob && PTrust->battleTarget() != PMaster->battleTarget())
+    if (m_Order == OrderState::None && PMaster && PMob && PTrust->battleTarget() != PMaster->battleTarget())
     {
         auto  masterID   = PMaster->id;
         auto* enmityList = PMob->PEnmityContainer->GetEnmityList();
@@ -176,7 +518,7 @@ auto CTrustController::DoCombatTick(timer::time_point tick) -> Task<void>
             float currentDistanceToTarget = distance(PTrust->loc.p, PTarget->loc.p);
             float currentDistanceToMaster = distance(PTrust->loc.p, PMaster->loc.p);
 
-            if (!PMaster->PAI->IsEngaged() && currentDistanceToTarget > WarpDistance)
+            if (m_Order == OrderState::None && !PMaster->PAI->IsEngaged() && currentDistanceToTarget > WarpDistance)
             {
                 PTrust->PAI->PathFind->WarpTo(PTarget->loc.p);
             }
@@ -365,14 +707,21 @@ auto CTrustController::DoRoamTick(timer::time_point tick) -> Task<void>
 
     constexpr uint16 modelID_Cornelia = 3119; // Cornielia does not have an Attack Schedule so do not engage.
 
-    if (PMaster->PAI->IsEngaged() && trustEngageCondition && POwner->GetModelId() != modelID_Cornelia)
+    if (m_Order == OrderState::None && PMaster->PAI->IsEngaged() && trustEngageCondition && POwner->GetModelId() != modelID_Cornelia)
     {
         POwner->PAI->Internal_Engage(PMaster->battleTarget());
     }
 
-    const uint8          currentPartyPos = GetPartyPosition();
-    const CBattleEntity* PFollowTarget   = (GetPartyPosition() > 0) ? static_cast<CBattleEntity*>(PMaster->PTrusts.at(currentPartyPos - 1)) : POwner->PMaster;
-    const float          currentDistance = distance(POwner->loc.p, PFollowTarget->loc.p);
+    const uint8 currentPartyPos = GetPartyPosition();
+    const auto* PFollowTarget   = [&]() -> const CBattleEntity*
+    {
+        if (m_Order == OrderState::Stop || currentPartyPos == 0)
+        {
+            return PMaster;
+        }
+        return PMaster->PTrusts.at(currentPartyPos - 1);
+    }();
+    const float currentDistance = distance(POwner->loc.p, PFollowTarget->loc.p);
 
     // Formation following thresholds (in yalms)
     // First trust follows master more closely than other trusts follow each other
@@ -651,11 +1000,24 @@ auto CTrustController::GetTopEnmity() const -> CBattleEntity*
     TracyZoneScoped;
 
     CBattleEntity* PEntity = nullptr;
-    if (const auto* PMob = dynamic_cast<CMobEntity*>(POwner->PMaster->GetBattleTarget()))
+    if (const auto* PMob = dynamic_cast<CMobEntity*>(GetCombatTarget()))
     {
         return PMob->PEnmityContainer->GetHighestEnmity();
     }
     return PEntity;
+}
+
+auto CTrustController::GetCombatTarget() const -> CBattleEntity*
+{
+    if (m_Order != OrderState::None)
+    {
+        return m_OrderTarget.resolve<CBattleEntity>();
+    }
+    if (POwner->PMaster)
+    {
+        return POwner->PMaster->GetBattleTarget();
+    }
+    return nullptr;
 }
 
 auto CTrustController::GetPartyPosition() const -> uint8

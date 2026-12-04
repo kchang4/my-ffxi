@@ -721,9 +721,15 @@ auto CMobEntity::ValidTarget(CBattleEntity* PInitiator, xi::TargetType targetFla
     return false;
 }
 
+auto CMobEntity::spawnGeneration() const -> uint64
+{
+    return spawnGeneration_;
+}
+
 void CMobEntity::Spawn()
 {
     TracyZoneScopedN("CMobEntity::Spawn");
+    ++spawnGeneration_;
 
     // Reset stolen item always for battlefields or only if HP was 0 (mob died)
     if ((this->m_Type & xi::MobType::Battlefield) != xi::MobType::Normal || health.hp == 0)

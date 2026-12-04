@@ -23,6 +23,7 @@
 
 #include "common/macros.h"
 #include <memory>
+#include <string_view>
 
 #include "mob_controller.h"
 
@@ -49,6 +50,11 @@ public:
     auto Ability(EntityId target, uint16 abilityid) -> bool override;
     auto Cast(EntityId target, SpellID spellid) -> bool override;
     auto RangedAttack(EntityId target) -> bool override;
+    void Reset() override;
+
+    // Commands are accepted only for the summoner's supported, live trusts.
+    auto Order(CCharEntity* PMaster, std::string_view action, CBattleEntity* PTarget) -> bool;
+    void RecordOrderAction(const action_t& action);
 
     static constexpr float RoamDistance    = { 3.0f };
     static constexpr float SpawnDistance   = { 3.0f };
@@ -56,6 +62,7 @@ public:
     static constexpr float WarpDistance    = { 30.0f };
 
     auto GetTopEnmity() const -> CBattleEntity*;
+    auto GetCombatTarget() const -> CBattleEntity*;
     auto GetPartyPosition() const -> uint8;
 
     std::unique_ptr<gambits::CGambitsContainer> m_GambitsContainer;
@@ -65,6 +72,36 @@ protected:
     auto DoRoamTick(timer::time_point tick) -> Task<void> override;
 
 private:
+    enum class OrderState : uint8
+    {
+        None,
+        Stop,
+        Attack,
+        PullMelee,
+        PullAbility,
+        PullSpell,
+        Returning,
+    };
+
+    auto ValidOrderOwner(CCharEntity* PMaster) const -> bool;
+    auto ValidOrderTarget(CMobEntity* PTarget) const -> bool;
+    auto HasPullEnmity(CMobEntity* PTarget) const -> bool;
+    auto TickOrder(timer::time_point tick) -> Task<void>;
+    void StopOrder();
+    void MoveOrder(const CBattleEntity* PTarget, float range);
+
+    OrderState        m_Order        = OrderState::None;
+    OrderState        m_OrderCommand = OrderState::None;
+    EntityId          m_OrderTarget;
+    uint64            m_OrderTargetGeneration = 0;
+    timer::time_point m_OrderCommandTime{};
+    timer::time_point m_OrderDeadline{};
+    timer::time_point m_OrderRetryTime{};
+    timer::time_point m_OrderPathTime{};
+    uint8             m_OrderAttempts       = 0;
+    bool              m_OrderActionFinished = false;
+    bool              m_OrderMasterEngaged  = false;
+
     auto DoNonCombatTick(timer::time_point tick) -> Task<void>;
     void Declump(const CCharEntity* PMaster, const CBattleEntity* PTarget) const;
     void PathOutToDistance(const CBattleEntity* PTarget, float amount);

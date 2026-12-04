@@ -813,6 +813,7 @@ public:
     void setJugRemainingTime(uint32 remainingSeconds);
 
     auto spawnTrust(uint16 trustId) -> CBaseEntity*;
+    auto orderTrust(const sol::object& trust, const std::string& action, const sol::object& target) -> bool;
     void clearTrusts();
     auto getTrustID() -> uint32;
     void trustPartyMessage(uint32 message_id) const;

@@ -92,6 +92,7 @@ public:
 
     auto CanDeaggro() const -> bool;
     auto GetDespawnTime() -> timer::time_point;
+    auto spawnGeneration() const -> uint64;
     void SetDespawnTime(timer::duration _duration);
     void SetSpawnSlot(SpawnSlot* sharedSpawn);
     auto GetSpawnSlot() -> SpawnSlot*;
@@ -255,6 +256,8 @@ protected:
     void DropItems(CCharEntity* PChar);
 
 private:
+    uint64 spawnGeneration_ = 0;
+
     void StartFishingRespawnCooldown();
 
     timer::time_point                     m_DespawnTimer{ timer::time_point::min() }; // Despawn Timer to despawn mob after set duration

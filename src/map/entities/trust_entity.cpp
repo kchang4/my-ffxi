@@ -215,12 +215,26 @@ void CTrustEntity::OnDespawn(CDespawnState& /*unused*/)
     PAI->EventHandler.triggerListener("DESPAWN", this);
 }
 
+auto CTrustEntity::OnAttack(CBattleEntity* PTarget, action_t& action) -> bool
+{
+    const bool attacked = CMobEntity::OnAttack(PTarget, action);
+    static_cast<CTrustController*>(PAI->GetController())->RecordOrderAction(action);
+    return attacked;
+}
+
+void CTrustEntity::OnAbility(CAbilityState& state, action_t& action)
+{
+    CBattleEntity::OnAbility(state, action);
+    static_cast<CTrustController*>(PAI->GetController())->RecordOrderAction(action);
+}
+
 void CTrustEntity::OnCastFinished(CMagicState& state, action_t& action)
 {
     // CMobEntity::OnCastFinished sets the MagicCool cooldown and taps the deaggro timer. CTrustController
     // replaces the mob ticks that read both, and trusts gate spells on the recast below instead.
     // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::OnCastFinished(state, action);
+    static_cast<CTrustController*>(PAI->GetController())->RecordOrderAction(action);
 
     auto* PSpell = state.GetSpell();
 

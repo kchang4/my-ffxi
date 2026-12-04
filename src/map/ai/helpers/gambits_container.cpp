@@ -1413,7 +1413,7 @@ auto CGambitsContainer::CheckTrigger(const CBattleEntity* triggerTarget, const G
             {
                 bool  canUseUriel = false;
                 auto* PMaster     = dynamic_cast<CCharEntity*>(POwner->PMaster);
-                auto* PMob        = dynamic_cast<CMobEntity*>(PMaster->GetBattleTarget());
+                auto* PMob        = dynamic_cast<CMobEntity*>(controller->GetCombatTarget());
 
                 if (PMob != nullptr && PMob->PEnmityContainer != nullptr)
                 {
