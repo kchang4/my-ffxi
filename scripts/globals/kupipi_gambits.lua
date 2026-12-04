@@ -3,7 +3,7 @@
 -----------------------------------
 local catalog = require('scripts/globals/kupipi_catalog')
 local book = {}
-local slotCount = 18
+local slotCount = 32
 
 -- Stable ranges for predicates that take arguments. Reserve the first 64 codes
 -- for argument-free native conditions. Append new ranges without reordering.
@@ -223,7 +223,7 @@ book.register = function(mob, profile)
     local custom = enabled and owner:getCharVar('SmartKupCustom') == 1
     local mask = enabled and owner:getCharVar('SmartTrustRules_kupipi') or 0
     local threshold = xi.smartTrusts.getCureThreshold('kupipi', profile.cure)
-    for slot = 1, slotCount do
+    for slot = 1, custom and slotCount or #defaults do
         local value = preset(slot, threshold)
         if custom then
             value = owner:getCharVar(slotKey(slot))
@@ -252,20 +252,60 @@ book.register = function(mob, profile)
     end
 end
 
+local function sendIndex(player, threshold, mask)
+    -- Each block fits in one FFXI system message, even with four-digit action IDs.
+    for first = 1, slotCount, 8 do
+        local entries = {}
+        for slot = first, first + 7 do
+            local value = player:getCharVar(slotKey(slot))
+            local _, _, _, action = decode(value)
+            local stock = preset(slot, threshold)
+            local stockId = stock and stock[4] or 0
+            if bit.band(mask, bit.lshift(1, slot - 1)) ~= 0 then
+                stockId = -stockId
+            end
+
+            table.insert(entries, string.format('%d:%d', stockId, action or (value ~= 0 and -1 or 0)))
+        end
+
+        player:printToPlayer(string.format('KUPINDEX|%d|%s', first, table.concat(entries, ',')), xi.msg.channel.SYSTEM_3)
+    end
+end
+
 book.command = function(player, input)
     if not xi.smartTrusts.isEnabled() then
         return
     end
 
-    local op, index, args = input:match('^(%a+) (%d+)%s*(.*)$')
+    local op, index, args = input:match('^(%a+) (%d+) (.+)$')
+    if not op then
+        op, index = input:match('^(%a+) (%d+)$')
+        args = ''
+    end
+
     local slot = tonumber(index)
     local channel = xi.msg.channel.SYSTEM_3
     if not slot or slot < 1 or slot > slotCount then
-        player:printToPlayer('TRUSTERR|book|Choose a priority from 1 to 18.', channel)
+        player:printToPlayer('TRUSTERR|book|Choose a priority from 1 to 32.', channel)
         return
     end
 
-    if op == 'set' then
+    local personal = player:getCharVar('SmartKupCustom') == 1
+    local profile = xi.smartTrusts.getProfile(player, 'kupipi')
+    local threshold = xi.smartTrusts.getCureThreshold('kupipi', profile.cure)
+    local mask = player:getCharVar('SmartTrustRules_kupipi')
+    local indexed = false
+    if (op == 'add' or op == 'move' or op == 'copy') and not personal then
+        player:printToPlayer('TRUSTERR|book|Switch to My rules first.', channel)
+        return
+    end
+
+    if op == 'set' or op == 'add' then
+        if op == 'add' and player:getCharVar(slotKey(slot)) ~= 0 then
+            player:printToPlayer('TRUSTERR|book|This priority is occupied. Refresh and choose Add rule again.', channel)
+            return
+        end
+
         local t, c, v, a, d = args:match('^(%d+) (%d+) (%d+) (%d+) (%d+)$')
         local target, condition, argument, action, delay = tonumber(t), tonumber(c), tonumber(v), tonumber(a), tonumber(d)
         if not validate(target, condition, argument, action, delay) then
@@ -273,13 +313,61 @@ book.command = function(player, input)
             return
         end
 
-        player:setCharVar(slotKey(slot), encode(target, condition, argument, action, delay))
+        player:setVolatileCharVar(slotKey(slot), encode(target, condition, argument, action, delay))
     elseif op == 'clear' and args == '' then
-        player:setCharVar(slotKey(slot), 0)
+        player:setVolatileCharVar(slotKey(slot), 0)
+    elseif op == 'copy' and args == '' then
+        for n = 1, slotCount do
+            if player:getCharVar(slotKey(n)) ~= 0 then
+                player:printToPlayer('TRUSTERR|book|Copying stock requires an empty personal list.', channel)
+                return
+            end
+        end
+
+        for n = 1, #defaults do
+            local rule = preset(n, threshold)
+            if bit.band(mask, bit.lshift(1, n - 1)) == 0 and validate(unpack(rule)) then
+                player:setVolatileCharVar(slotKey(n), encode(unpack(rule)))
+            end
+        end
+
+        indexed = true
+    elseif op == 'move' then
+        local destination, expected = args:match('^(%d+) ([%d,]+)$')
+        destination = tonumber(destination)
+        local source = player:getCharVar(slotKey(slot))
+        if
+            not destination or destination < 1 or destination > slotCount or destination == slot or
+            source == 0 or tuple(source) ~= expected
+        then
+            player:printToPlayer('TRUSTERR|book|Invalid move or the source rule changed. Refresh the list.', channel)
+            return
+        end
+
+        for n = math.min(slot, destination) + 1, math.max(slot, destination) - 1 do
+            if player:getCharVar(slotKey(n)) ~= 0 then
+                player:printToPlayer('TRUSTERR|book|Move one rule at a time.', channel)
+                return
+            end
+        end
+
+        local other = player:getCharVar(slotKey(destination))
+        if other == 0 or not decode(other) then
+            player:printToPlayer('TRUSTERR|book|The neighboring rule changed. Refresh the list.', channel)
+            return
+        end
+
+        -- Both dirty charvars are collected together by the map's transactional persistence batch.
+        player:setVolatileCharVar(slotKey(slot), other)
+        player:setVolatileCharVar(slotKey(destination), source)
+        slot = destination
+        indexed = true
     elseif op == 'mode' and (args == 'custom' or args == 'default') then
         player:setCharVar('SmartKupCustom', args == 'custom' and 1 or 0)
     elseif op == 'open' then
-        local page = args == '' and 1 or tonumber(args:match('^(%d+)$'))
+        local requestedPage = args:match('^(%d+) list$')
+        indexed = requestedPage ~= nil
+        local page = args == '' and 1 or tonumber(requestedPage or args:match('^(%d+)$'))
         local records = catalog.records()
         local pages = math.ceil(#records / 6)
         if not page or page < 1 or page > pages then
@@ -302,11 +390,13 @@ book.command = function(player, input)
         return
     end
 
-    local profile = xi.smartTrusts.getProfile(player, 'kupipi')
-    local stock = preset(slot, xi.smartTrusts.getCureThreshold('kupipi', profile.cure))
+    if indexed then
+        sendIndex(player, threshold, mask)
+    end
+
+    local stock = preset(slot, threshold)
     local custom = player:getCharVar(slotKey(slot))
     local mode = player:getCharVar('SmartKupCustom') == 1 and 'custom' or 'default'
-    local mask = player:getCharVar('SmartTrustRules_kupipi')
     local active = bit.band(mask, bit.lshift(1, slot - 1)) == 0 and 1 or 0
     player:printToPlayer(string.format('KUPBOOK|%d|%s|%s|%d|%s', slot, mode, tuple(stock), active, tuple(custom)), channel)
 end

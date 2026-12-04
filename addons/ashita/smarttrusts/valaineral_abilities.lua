@@ -231,6 +231,10 @@ end
 local view =
 {
     name = 'Valaineral',
+    description = function()
+        return 'Server stock rules. You can replace a job ability on these priorities. Their order is fixed.'
+    end,
+
     first = firstSlot,
     last = lastSlot,
     label = makeSlotLabel,

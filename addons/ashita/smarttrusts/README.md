@@ -33,12 +33,15 @@ Kupipi supports custom spell rules. Valaineral supports changing the job ability
 
 ## Build Kupipi's rules
 
-Select Kupipi and open her gambit editor. **Use stock list** starts with her server defaults and uses the profile's routine cure threshold. **Use custom list** selects this character's independent 18 priorities. It starts empty. Switching back to stock preserves the saved custom rules.
+**Server stock rules** shows the 18 rules the server uses by default, including this profile's routine cure threshold. **My rules** selects the character's personal list of up to 32 rules. Switching back to stock preserves that list.
 
-1. Choose a priority. Lower numbers are evaluated first across all four action sections. An empty slot offers the corresponding stock rule as a starting draft.
+1. Choose **My rules**. Start empty, or choose **Copy stock rules** to populate an empty list with enabled, available defaults. Click **Add rule** to open a fresh draft. Saving it uses the next priority after the last rule, or the first vacancy if the last priority is occupied.
 2. Choose **IF target** and **condition**. For a status condition, choose a named effect. For a percentage, enter a whole number from 0 to 100.
 3. Choose an action section and **THEN action**. Healing and waking includes Cure I through VI and highest available Cure. Protection includes Protectra and Shellra. Status removal includes spells such as Poisona and Erase. Enemy debuffs includes Paralyze, Slow and Flash.
 4. Choose the extra retry delay (0, 15, 30, 60, 120 or 300 seconds), save the slot, and resummon Kupipi. A zero delay uses the normal combat and spell recast checks.
+5. Select a saved rule and click **Move up** or **Move down** to swap it with the nearest saved rule. Save any edits before moving. The server evaluates priorities in ascending order and skips empty positions. Action categories filter the spell picker. Each player-authored rule has one condition and one action.
+
+The addon keeps the current draft in memory. The server owns the saved character variables and validates direct commands using the same repertoire and field checks as edits submitted through the UI.
 
 For example, choose Party member, Has status effect, Poison, Status removal, and Poisona. Kupipi attempts Poisona when she finds a party member with Poison. A higher-priority emergency rule can check for a party member below 25% HP and cast the highest available Cure.
 

@@ -523,6 +523,57 @@ describe('Kupipi rule book', function()
         end
     end)
 
+    it('validates direct add and move commands and registers the saved order', function()
+        local a = '1 1 48 2 0'
+        local b = '1 1 72 2 0'
+        local expected = '1,1,72,2,0'
+        assert(findLine(sendCommand(owner, '!trust book add 19 ' .. a), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust book mode 1 custom')
+        assert(parseBook(sendCommand(owner, '!trust book add 19 ' .. a), 19).custom == '1,1,48,2,0')
+        assert(parseBook(sendCommand(owner, '!trust book add 32 ' .. b), 32).custom == expected)
+        assert(findLine(sendCommand(owner, '!trust book add 19 ' .. b), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust book add 33 ' .. b), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust book add 20 2 1 72 2 0'), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust book move 32 19 1,1,20,2,0'), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust book move 32 31 ' .. expected), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust book copy 1'), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust book add 21 ' .. a)
+        assert(findLine(sendCommand(owner, '!trust book move 32 19 ' .. expected), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust book clear 21')
+        assert(parseBook(sendCommand(owner, '!trust book move 32 19 ' .. expected), 19).custom == expected)
+        assert(readBook(owner, 32).custom == '1,1,48,2,0')
+        assert(findLine(sendCommand(owner, '!trust book move 32 19 ' .. expected), 'TRUSTERR|book|'))
+
+        local thresholds = {}
+        local mob =
+        {
+            getMaster = function()
+                return owner
+            end,
+
+            addGambit = function(_, _, condition)
+                table.insert(thresholds, condition[2])
+            end,
+        }
+        require('scripts/globals/kupipi_gambits').register(mob, xi.smartTrusts.getProfile(owner, 'kupipi'))
+        assert(#thresholds == 2 and thresholds[1] == 72 and thresholds[2] == 48)
+    end)
+
+    it('copies enabled stock rules once and leaves room to append a new rule', function()
+        sendCommand(owner, '!trust rule kupipi 1 off')
+        sendCommand(owner, '!trust book mode 1 custom')
+        local lines = sendCommand(owner, '!trust book copy 1')
+        assert(findLine(lines, 'KUPINDEX|1|'))
+        assert(readBook(owner, 1).custom == '-')
+        assert(readBook(owner, 4).custom == readBook(owner, 4).stock)
+        assert(readBook(owner, 18).custom == readBook(owner, 18).stock)
+        assert(parseBook(sendCommand(owner, '!trust book add 19 1 1 80 2 0'), 19).custom == '1,1,80,2,0')
+        assert(findLine(sendCommand(owner, '!trust book copy 1'), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust book mode 1 default')
+        assert(readBook(owner, 19).stock == '-')
+        assert(readBook(owner, 19).custom == '1,1,80,2,0')
+    end)
+
     it('blocks rule book commands when smart Trusts are disabled', function()
         xi.test.world:setSetting('main.ENABLE_SMART_TRUSTS', 0)
         local lines = sendCommand(owner, '!trust book show 1')

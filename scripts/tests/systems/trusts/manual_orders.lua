@@ -83,11 +83,20 @@ local function horizontalDistance(first, second)
 end
 
 local function positionPull(player, trust, mob)
+    -- Use the same navigable stretch for every case, independent of the rabbit's random region spawn.
+    player:setPos(-368, -51.1, 270, 0)
+    local start = GetFurthestValidPosition(trust:getMaster(), 0, 0)
+    assert(start, 'precondition: pull fixture is on the West Ronfaure navmesh')
+    player:setPos(start.x, start.y, start.z, 0)
     -- Give the opener a clear cast line and leave a real return trip to verify.
     for direction = 0, 7 do
         local pos = GetFurthestValidPosition(trust:getMaster(), 8, direction * math.pi / 4)
         if pos then
             trust:setPos(pos.x, pos.y, pos.z, 0)
+            -- A region-spawned rabbit can retain its earlier roaming path after teleport.
+            mob:clearPath()
+            mob:setBaseSpeed(0)
+            mob:setSpawn(pos.x, pos.y, pos.z, 0)
             mob:setPos(pos.x, pos.y, pos.z, 0)
             if horizontalDistance(player, trust) > 4 and player:canSee(mob, false) then
                 return

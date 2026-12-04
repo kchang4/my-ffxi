@@ -45,6 +45,19 @@
 namespace
 {
 
+auto hasSpellAtCurrentLevel(const CTrustEntity& trust, SpellID id) -> bool
+{
+    if (!trust.m_SpellListContainer)
+    {
+        return false;
+    }
+
+    return std::ranges::any_of(trust.m_SpellListContainer->m_spellList, [id, level = trust.GetMLevel()](const MobSpell_t& spell)
+                               {
+                                   return spell.spellId == id && level >= spell.min_level && level <= spell.max_level;
+                               });
+}
+
 enum TRUST_MOVEMENT_TYPE : int8
 {
     // NOTE: If you need to add special movement types, add descending into the minus values.
@@ -200,10 +213,7 @@ auto CTrustController::Order(CCharEntity* PMaster, std::string_view action, CBat
         order = OrderState::PullAbility;
     }
     else if (action == "pull-spell" && trust->trustID() == static_cast<uint32>(SpellID::Kupipi) &&
-             trust->m_SpellListContainer && std::ranges::any_of(trust->m_SpellListContainer->m_spellList, [level = POwner->GetMLevel()](const MobSpell_t& spell)
-                                                                {
-                                                                    return spell.spellId == SpellID::Slow && level >= spell.min_level && level <= spell.max_level;
-                                                                }))
+             hasSpellAtCurrentLevel(*trust, SpellID::Slow))
     {
         order = OrderState::PullSpell;
     }
@@ -935,6 +945,12 @@ auto CTrustController::RangedAttack(const EntityId target) -> bool
 auto CTrustController::Cast(const EntityId target, SpellID spellid) -> bool
 {
     TracyZoneScoped;
+
+    const auto* trust = static_cast<CTrustEntity*>(POwner);
+    if (trust->trustID() == static_cast<uint32>(SpellID::Kupipi) && !hasSpellAtCurrentLevel(*trust, spellid))
+    {
+        return false;
+    }
 
     FaceTarget(target);
 

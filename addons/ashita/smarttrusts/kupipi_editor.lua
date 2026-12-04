@@ -1,7 +1,7 @@
 local imgui = require('imgui')
 local layout = require('gambit_editor')
 
-local slotCount = 18
+local slotCount = 32
 local requestTimeout = 8000
 local maximumCatalogPage = 128
 local supportedKinds = { T = true, C = true, R = true, S = true, A = true, E = true, F = true, B = true }
@@ -56,6 +56,7 @@ local state =
     expectedPage = nil,
     visitedPages = {},
     bookBySlot = {},
+    index = {},
     mode = nil,
     draft = nil,
     status = 'Open this window to load Kupipi priority rules.',
@@ -118,6 +119,8 @@ local function clearTransientState()
     state.expectedPage = nil
     state.visitedPages = {}
     state.bookBySlot = {}
+    state.index = {}
+    state.newSlot = nil
     state.mode = nil
     state.draft = nil
 end
@@ -149,7 +152,7 @@ local function startOpen(slot)
     state.selectedSlot[1] = slot
     state.expectedPage = 1
     state.visitedPages[1] = true
-    queueBookCommand('open', slot, '1')
+    queueBookCommand('open', slot, '1 list')
     state.pending.page = 1
     state.status = 'Loading the server catalog...'
 end
@@ -247,7 +250,7 @@ local function loadDraft(slot)
 
     setDraft(row.stock)
     if state.mode == 'custom' then
-        state.status = string.format('Priority %02d is empty in your custom list. The draft is copied from stock and is not saved until you click Save.', slot)
+        state.status = 'This priority is empty. Click Add rule to create a draft.'
     else
         state.status = string.format('Priority %02d is using its stock rule.', slot)
     end
@@ -327,7 +330,7 @@ end
 
 local function renderCatalogCombo(label, kind, selected, onSelect, includeActionSection)
     local selectedEntry = getCatalogEntry(kind, selected)
-    local preview = selectedEntry and string.format('%s [%d]', selectedEntry.name, selectedEntry.id) or string.format('Unknown %s ID %d', kind, selected)
+    local preview = selectedEntry and string.format('%s [%d]', selectedEntry.name, selectedEntry.id) or 'Choose an option'
     if selectedEntry and selectedEntry.detail ~= '-' then
         preview = string.format('%s - %s', preview, selectedEntry.detail)
     elseif selectedEntry and includeActionSection then
@@ -429,7 +432,6 @@ end
 local function renderArgument()
     local condition = getCatalogEntry('C', state.draft.condition[1])
     if not condition then
-        imgui.TextDisabled(string.format('Argument type is unknown for condition ID %d.', state.draft.condition[1]))
         return
     end
 
@@ -631,7 +633,9 @@ local function ruleSentence()
     local target = getCatalogEntry('T', state.draft.target[1])
     local condition = getCatalogEntry('C', state.draft.condition[1])
     local action = getCatalogEntry('A', state.draft.action[1])
-    if not target or not condition or not action then
+    if state.newSlot and (not target or not condition or not action) then
+        return 'Choose a target, condition and action for the new rule.'
+    elseif not target or not condition or not action then
         return 'This saved rule uses catalog entries that are unavailable. Replace them or clear the row.'
     end
 
@@ -664,7 +668,7 @@ local function sendMutation(operation)
     if operation == 'set' then
         local tuple = state.draft
         local args = string.format('%d %d %d %d %d', tuple.target[1], tuple.condition[1], tuple.argument[1], tuple.action[1], tuple.retry[1])
-        queueBookCommand('set', slot, args)
+        queueBookCommand(state.newSlot == slot and 'add' or 'set', slot, args)
         state.pending.expected =
         {
             target = tuple.target[1],
@@ -683,6 +687,17 @@ local function sendMutation(operation)
 end
 
 local function statusForRow(slot, row)
+    if state.newSlot == slot then
+        return string.format('%02d - New rule', slot)
+    end
+
+    local indexed = state.index[slot]
+    if not row and indexed then
+        local id = state.mode == 'custom' and indexed.custom or indexed.stock
+        local action = getCatalogEntry('A', math.abs(id))
+        return string.format('%02d - %s', slot, action and action.name or (id == 0 and 'Empty' or 'Unavailable'))
+    end
+
     if not row then
         return string.format('%02d - Not loaded', slot)
     end
@@ -711,6 +726,7 @@ local function statusForRow(slot, row)
 end
 
 local function selectSlot(slot)
+    state.newSlot = nil
     if state.bookBySlot[slot] then
         loadDraft(slot)
     else
@@ -786,13 +802,21 @@ local function renderAction()
 end
 
 local function renderWindowControls()
-    if imgui.RadioButton('Use stock list', state.mode == 'default') and state.mode ~= 'default' then
+    if imgui.RadioButton('Server stock rules', state.mode == 'default') and state.mode ~= 'default' then
+        state.selectedSlot[1] = math.min(18, state.selectedSlot[1])
         queueBookCommand('mode', state.selectedSlot[1], 'default')
         state.pending.mode = 'default'
     end
 
     imgui.SameLine()
-    if imgui.RadioButton('Use custom list', state.mode == 'custom') and state.mode ~= 'custom' then
+    if imgui.RadioButton('My rules', state.mode == 'custom') and state.mode ~= 'custom' then
+        for i = 1, slotCount do
+            if state.index[i] and state.index[i].custom ~= 0 then
+                state.selectedSlot[1] = i
+                break
+            end
+        end
+
         queueBookCommand('mode', state.selectedSlot[1], 'custom')
         state.pending.mode = 'custom'
     end
@@ -800,6 +824,66 @@ end
 
 local function canLoadStock(slot)
     return state.mode == 'custom' and state.bookBySlot[slot].stock ~= nil
+end
+
+local function moveButton(label, slot, direction)
+    local dest = slot + direction
+    while state.index[dest] and state.index[dest].custom == 0 do
+        dest = dest + direction
+    end
+
+    local row = state.bookBySlot[slot]
+    imgui.SameLine()
+    local saved = row and row.custom
+    local draft = state.draft
+    local unchanged = saved and draft and saved.target == draft.target[1] and saved.condition == draft.condition[1] and
+        saved.argument == draft.argument[1] and saved.action == draft.action[1] and saved.retry == draft.retry[1]
+    imgui.BeginDisabled(not unchanged or not state.index[dest] or state.index[dest].custom <= 0)
+    if imgui.Button(label) then
+        local r = row.custom
+        local expected = string.format('%d,%d,%d,%d,%d', r.target, r.condition, r.argument, r.action, r.retry)
+        queueBookCommand('move', slot, string.format('%d %s', dest, expected))
+        state.pending.destination = dest
+    end
+
+    imgui.EndDisabled()
+end
+
+local function renderListButtons()
+    if state.mode ~= 'custom' then
+        return
+    end
+
+    local last, firstFree = 0, nil
+    for i = 1, slotCount do
+        if not state.index[i] then
+            return
+        elseif state.index[i].custom ~= 0 then
+            last = i
+        elseif not firstFree then
+            firstFree = i
+        end
+    end
+
+    local slot = state.selectedSlot[1]
+    imgui.BeginDisabled(not firstFree)
+    if imgui.Button('Add rule') then
+        local nextSlot = last < slotCount and last + 1 or firstFree
+        state.selectedSlot[1] = nextSlot
+        state.newSlot = nextSlot
+        state.draft = nil
+        requestShow(nextSlot)
+    end
+
+    imgui.EndDisabled()
+    moveButton('Move up', slot, -1)
+    moveButton('Move down', slot, 1)
+    if last == 0 then
+        imgui.SameLine()
+        if imgui.Button('Copy stock rules') then
+            queueBookCommand('copy', slot)
+        end
+    end
 end
 
 local function renderClearButton(slot)
@@ -843,6 +927,23 @@ end
 local view =
 {
     name = 'Kupipi',
+    description = function()
+        if state.mode == 'custom' then
+            return 'Your saved rules run from top to bottom. Add a rule, or move a saved rule up or down.'
+        end
+
+        return 'These are Kupipi\'s server defaults. Select My rules to build your own list or copy these rules.'
+    end,
+
+    visible = function(slot)
+        if state.mode ~= 'custom' then
+            return slot <= 18
+        end
+
+        return slot == state.newSlot or (state.index[slot] and state.index[slot].custom ~= 0)
+    end,
+
+    listButtons = renderListButtons,
     first = 1,
     last = slotCount,
     label = function(slot)
@@ -853,12 +954,17 @@ local view =
     checkTimeout = checkTimeout,
     refresh = startOpen,
     mode = renderWindowControls,
+    readOnly = function()
+        return state.mode == 'default'
+    end,
+
     ready = function()
         return state.catalogReady
     end,
 
     hasRow = function(slot)
-        return state.bookBySlot[slot] and state.draft
+        local row = state.bookBySlot[slot]
+        return row and state.draft and (state.mode ~= 'custom' or row.custom or state.newSlot == slot)
     end,
 
     condition = renderCondition,
@@ -1031,7 +1137,24 @@ function editor.handleMessage(message)
         state.pending.page = nextPage
         state.pending.sentAt = getTick()
         state.status = string.format('Loading catalog page %d...', nextPage)
-        AshitaCore:GetChatManager():QueueCommand(1, string.format('/say !trust book open %d %d', state.pending.slot, nextPage))
+        AshitaCore:GetChatManager():QueueCommand(1, string.format('/say !trust book open %d %d list', state.pending.slot, nextPage))
+        return true
+    end
+
+    if message:match('^KUPINDEX|') then
+        local first, entries = message:match('^KUPINDEX|(%d+)|([%d,:%-]+)$')
+        first = tonumber(first)
+        if state.pending and first and first >= 1 and first + 7 <= slotCount then
+            for stock, custom in entries:gmatch('(%-?%d+):(%-?%d+)') do
+                if first > slotCount then
+                    break
+                end
+
+                state.index[first] = { stock = tonumber(stock), custom = tonumber(custom) }
+                first = first + 1
+            end
+        end
+
         return true
     end
 
@@ -1053,7 +1176,7 @@ function editor.handleMessage(message)
             return true
         end
 
-        if row.slot ~= pending.slot then
+        if row.slot ~= (pending.destination or pending.slot) then
             return true
         end
 
@@ -1073,7 +1196,20 @@ function editor.handleMessage(message)
             return true
         end
 
+        if pending.operation == 'copy' or pending.operation == 'move' then
+            state.bookBySlot = {}
+            state.selectedSlot[1] = row.slot
+        end
+
+        if pending.operation ~= 'show' or row.custom then
+            state.newSlot = nil
+        end
+
         state.bookBySlot[row.slot] = row
+        if state.index[row.slot] then
+            state.index[row.slot].custom = row.custom and row.custom.action or 0
+        end
+
         state.mode = row.mode
         local operationStatus = nil
         if pending.operation == 'open' then
@@ -1095,6 +1231,11 @@ function editor.handleMessage(message)
         state.expectedPage = nil
         if state.selectedSlot[1] == row.slot then
             loadDraft(row.slot)
+            if state.newSlot == row.slot then
+                setDraft({ target = -1, condition = -1, argument = 0, action = -1, retry = 0 })
+                state.selectedCategory[1] = 1
+                state.status = 'New rule. Choose IF and THEN, then Save.'
+            end
         end
 
         if operationStatus then

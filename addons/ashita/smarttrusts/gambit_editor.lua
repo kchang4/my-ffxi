@@ -14,13 +14,15 @@ local function renderPriority(state, view)
     local slot = state.selectedSlot[1]
     if imgui.BeginCombo('Priority slot', view.label(slot)) then
         for index = view.first, view.last do
-            imgui.PushID(index)
-            if imgui.Selectable(view.label(index), index == slot) and index ~= slot then
-                state.selectedSlot[1] = index
-                view.select(index)
-            end
+            if not view.visible or view.visible(index) then
+                imgui.PushID(index)
+                if imgui.Selectable(view.label(index), index == slot) and index ~= slot then
+                    state.selectedSlot[1] = index
+                    view.select(index)
+                end
 
-            imgui.PopID()
+                imgui.PopID()
+            end
         end
 
         imgui.EndCombo()
@@ -34,11 +36,13 @@ local function renderRule(state, view)
     end
 
     imgui.Separator()
+    imgui.BeginDisabled(view.readOnly and view.readOnly() or false)
     imgui.TextUnformatted('IF')
     view.condition()
     imgui.Separator()
     imgui.TextUnformatted('THEN')
     view.action()
+    imgui.EndDisabled()
     imgui.Separator()
 
     imgui.BeginDisabled(not view.canSave(slot))
@@ -77,7 +81,12 @@ local function renderContents(state, view)
 
     local ready = view.ready()
     imgui.BeginDisabled(state.pending ~= nil or not ready)
+    imgui.TextWrapped(view.description())
     renderPriority(state, view)
+    if ready and view.listButtons then
+        view.listButtons()
+    end
+
     if ready then
         renderRule(state, view)
     end
