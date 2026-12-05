@@ -1,56 +1,7 @@
 ---@diagnostic disable: undefined-field
-local ffi = require('ffi')
-
-ffi.cdef [[
-    typedef struct {
-        uint16_t id : 9;
-        uint16_t size : 7;
-        uint16_t sync;
-        uint8_t  Kind;
-        uint8_t  unknown00;
-        char     Str[128];
-    } RegisteredTrustAbilityCommandPacket;
-]]
-
-local function getChatLines(player)
-    local lines = {}
-    for _, packet in pairs(player.packets:getIncoming()) do
-        if packet.type == 0x017 then
-            local text = ''
-            for i = 0, packet.size - 24 do
-                local byte = packet.data[i + 23]
-                if byte == nil or byte == 0 then
-                    break
-                end
-
-                text = string.format('%s%s', text, string.char(byte))
-            end
-
-            table.insert(lines, text)
-        end
-    end
-
-    return lines
-end
-
-local function sendCommand(player, command)
-    player.packets:clear()
-    local packet = ffi.new('RegisteredTrustAbilityCommandPacket')
-    ffi.copy(packet.Str, command)
-    player.packets:send(0x0B5, packet, ffi.sizeof(packet))
-    xi.test.world:skipTime(1)
-    return getChatLines(player)
-end
-
-local function findLine(lines, prefix)
-    for _, line in ipairs(lines) do
-        if line:sub(1, #prefix) == prefix then
-            return line
-        end
-    end
-
-    return nil
-end
+local helpers = require('scripts.tests.systems.trusts.helpers')
+local sendCommand = helpers.sendCommand
+local findLine = helpers.findLine
 
 local function countPrefix(lines, prefix)
     local count = 0

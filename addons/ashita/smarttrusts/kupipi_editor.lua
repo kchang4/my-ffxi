@@ -1,5 +1,6 @@
 local imgui = require('imgui')
 local layout = require('gambit_editor')
+local groups = require('condition_group')
 
 local trustIndex
 local slotCount = 32
@@ -97,8 +98,7 @@ local function copyTuple(tuple)
     return
     {
         target = { tuple.target },
-        condition = { tuple.condition },
-        argument = { tuple.argument },
+        group = groups.copy(tuple.group),
         action = { tuple.action },
         retry = { tuple.retry },
     }
@@ -109,7 +109,7 @@ local function tuplesMatch(left, right)
         return left == right
     end
 
-    return left.target == right.target and left.condition == right.condition and left.argument == right.argument and left.action == right.action and left.retry == right.retry
+    return left.target == right.target and groups.equal(left.group, right.group) and left.action == right.action and left.retry == right.retry
 end
 
 local function clearTransientState()
@@ -184,15 +184,15 @@ local function parseTuple(value)
     return
     {
         target = target,
-        condition = condition,
-        argument = argument,
+        group = { mode = 'all', { condition, argument } },
         action = action,
         retry = retry,
     }, true
 end
 
 local function parseBook(message)
-    local slotText, mode, stockText, legacyText, customText = message:match('^KUPBOOK|(%d+)|(%a+)|([^|]+)|([01])|([^|]+)$')
+    local base, matchMode, extras = message:match('^(KUPBOOK|[^|]+|[^|]+|[^|]+|[^|]+|[^|]+)|(%a+)|([^|]+)$')
+    local slotText, mode, stockText, legacyText, customText = (base or message):match('^KUPBOOK|(%d+)|(%a+)|([^|]+)|([01])|([^|]+)$')
     local slot = tonumber(slotText)
     if
         not slot or
@@ -205,6 +205,15 @@ local function parseBook(message)
 
     local stock, stockValid = parseTuple(stockText)
     local custom, customValid = parseTuple(customText)
+    if base then
+        if not custom then
+            return nil, 'The server sent conditions for an empty priority.'
+        end
+
+        custom.group = groups.parse(matchMode, string.format('%s;%s', groups.encode(custom.group, 1, ',', ';'), extras))
+        customValid = custom.group ~= nil
+    end
+
     if not stockValid or not customValid then
         return nil, 'The server sent a malformed priority tuple.'
     end
@@ -430,15 +439,15 @@ local function renderRetryCombo()
     imgui.EndCombo()
 end
 
-local function renderArgument()
-    local condition = getCatalogEntry('C', state.draft.condition[1])
+local function renderArgument(pair)
+    local condition = getCatalogEntry('C', pair[1])
     if not condition then
         return
     end
 
     local argumentType = condition.extra
     if argumentType == 'none' then
-        state.draft.argument[1] = 0
+        pair[2] = 0
         imgui.TextDisabled('This condition has no argument. The server will receive 0.')
         return
     end
@@ -450,8 +459,8 @@ local function renderArgument()
     then
         local kind = argumentType == 'effect' and 'E' or argumentType == 'flag' and 'F' or 'B'
         local label = argumentType == 'effect' and 'Status effect' or argumentType == 'flag' and 'Status flag' or 'Ecosystem'
-        renderCatalogCombo(label, kind, state.draft.argument[1], function(id)
-            state.draft.argument[1] = id
+        renderCatalogCombo(label, kind, pair[2], function(id)
+            pair[2] = id
             markDirty()
         end)
 
@@ -464,12 +473,10 @@ local function renderArgument()
         return
     end
 
-    local values = state.draft.argument
+    local values = { pair[2] }
     if imgui.InputInt('Argument', values, 1, 10) then
-        values[1] = math.max(range[1], math.min(range[2], values[1]))
+        pair[2] = math.max(range[1], math.min(range[2], values[1]))
         markDirty()
-    else
-        values[1] = math.max(range[1], math.min(range[2], values[1]))
     end
 
     imgui.TextDisabled(string.format('Enter an integer from %d to %d.', range[1], range[2]))
@@ -490,34 +497,19 @@ local function renderCatalogReference(kind)
     end
 end
 
-local function tupleIsSavable()
-    if not state.draft then
-        return false
-    end
-
-    local target = getCatalogEntry('T', state.draft.target[1])
-    local condition = getCatalogEntry('C', state.draft.condition[1])
-    local action = getCatalogEntry('A', state.draft.action[1])
-    if
-        not target or target.detail ~= '-' or
-        not condition or condition.detail ~= '-' or
-        not action or action.detail ~= '-'
-    then
-        return false
-    end
-
-    local reason = actionReason(action)
-    if reason ~= '' then
+local function validPredicate(pair)
+    local condition = getCatalogEntry('C', pair[1])
+    if not condition or condition.detail ~= '-' then
         return false
     end
 
     if condition.extra == 'none' then
-        return state.draft.argument[1] == 0
+        return pair[2] == 0
     end
 
     local range = argumentRanges[condition.extra]
     if range then
-        return state.draft.argument[1] >= range[1] and state.draft.argument[1] <= range[2]
+        return pair[2] >= range[1] and pair[2] <= range[2]
     end
 
     local kind = condition.extra == 'effect' and 'E' or condition.extra == 'flag' and 'F' or condition.extra == 'ecosystem' and 'B' or nil
@@ -525,8 +517,31 @@ local function tupleIsSavable()
         return false
     end
 
-    local argument = getCatalogEntry(kind, state.draft.argument[1])
+    local argument = getCatalogEntry(kind, pair[2])
     return argument ~= nil and argument.detail == '-'
+end
+
+local function tupleIsSavable()
+    if not state.draft then
+        return false
+    end
+
+    local target = getCatalogEntry('T', state.draft.target[1])
+    local action = getCatalogEntry('A', state.draft.action[1])
+    if
+        not target or target.detail ~= '-' or
+        not action or actionReason(action) ~= ''
+    then
+        return false
+    end
+
+    for _, pair in ipairs(state.draft.group) do
+        if not validPredicate(pair) then
+            return false
+        end
+    end
+
+    return true
 end
 
 local function lowerFirst(value)
@@ -632,15 +647,24 @@ local function ruleSentence()
     end
 
     local target = getCatalogEntry('T', state.draft.target[1])
-    local condition = getCatalogEntry('C', state.draft.condition[1])
     local action = getCatalogEntry('A', state.draft.action[1])
-    if state.newSlot and (not target or not condition or not action) then
+    if state.newSlot and (not target or not action) then
         return 'Choose a target, condition and action for the new rule.'
-    elseif not target or not condition or not action then
+    elseif not target or not action then
         return 'This saved rule uses catalog entries that are unavailable. Replace them or clear the row.'
     end
 
-    local predicate = conditionPhrase(condition, target, state.draft.argument[1])
+    local phrases = {}
+    for _, pair in ipairs(state.draft.group) do
+        local condition = getCatalogEntry('C', pair[1])
+        if not condition then
+            return 'Choose a condition for each line.'
+        end
+
+        table.insert(phrases, conditionPhrase(condition, target, pair[2]))
+    end
+
+    local predicate = table.concat(phrases, state.draft.group.mode == 'any' and ' or ' or ' and ')
     if predicate == 'always' then
         local sentence = string.format('Always cast %s on %s.', action.name, targetPhrase(target))
         local row = state.bookBySlot[state.selectedSlot[1]]
@@ -668,13 +692,16 @@ local function sendMutation(operation)
     local slot = state.selectedSlot[1]
     if operation == 'set' then
         local tuple = state.draft
-        local args = string.format('%d %d %d %d %d', tuple.target[1], tuple.condition[1], tuple.argument[1], tuple.action[1], tuple.retry[1])
+        local args = string.format('%d %d %d %d %d', tuple.target[1], tuple.group[1][1], tuple.group[1][2], tuple.action[1], tuple.retry[1])
+        if #tuple.group > 1 then
+            args = string.format('%s %s %s', args, tuple.group.mode, groups.encode(tuple.group, 2, ' ', ' '))
+        end
+
         queueBookCommand(state.newSlot == slot and 'add' or 'set', slot, args)
         state.pending.expected =
         {
             target = tuple.target[1],
-            condition = tuple.condition[1],
-            argument = tuple.argument[1],
+            group = groups.copy(tuple.group),
             action = tuple.action[1],
             retry = tuple.retry[1],
         }
@@ -742,22 +769,24 @@ local function renderCondition()
         markDirty()
     end)
 
-    renderCatalogCombo('Condition', 'C', state.draft.condition[1], function(id)
-        state.draft.condition[1] = id
-        local condition = getCatalogEntry('C', id)
-        if condition and condition.extra == 'none' then
-            state.draft.argument[1] = 0
-        elseif condition then
-            local range = argumentRanges[condition.extra]
-            if range then
-                state.draft.argument[1] = math.max(range[1], math.min(range[2], state.draft.argument[1]))
+    groups.render(state.draft.group, function(pair)
+        renderCatalogCombo('Condition', 'C', pair[1], function(id)
+            pair[1] = id
+            local condition = getCatalogEntry('C', id)
+            if condition and condition.extra == 'none' then
+                pair[2] = 0
+            elseif condition then
+                local range = argumentRanges[condition.extra]
+                if range then
+                    pair[2] = math.max(range[1], math.min(range[2], pair[2]))
+                end
             end
-        end
 
-        markDirty()
-    end)
+            markDirty()
+        end)
 
-    renderArgument()
+        renderArgument(pair)
+    end, markDirty)
 end
 
 local function renderAction()
@@ -837,12 +866,15 @@ local function moveButton(label, slot, direction)
     imgui.SameLine()
     local saved = row and row.custom
     local draft = state.draft
-    local unchanged = saved and draft and saved.target == draft.target[1] and saved.condition == draft.condition[1] and
-        saved.argument == draft.argument[1] and saved.action == draft.action[1] and saved.retry == draft.retry[1]
+    local unchanged = saved and draft and saved.target == draft.target[1] and groups.equal(saved.group, draft.group) and saved.action == draft.action[1] and saved.retry == draft.retry[1]
     imgui.BeginDisabled(not unchanged or not state.index[dest] or state.index[dest].custom <= 0)
     if imgui.Button(label) then
         local r = row.custom
-        local expected = string.format('%d,%d,%d,%d,%d', r.target, r.condition, r.argument, r.action, r.retry)
+        local expected = string.format('%d,%d,%d,%d,%d', r.target, r.group[1][1], r.group[1][2], r.action, r.retry)
+        if #r.group > 1 then
+            expected = string.format('%s:%s:%s', expected, r.group.mode, groups.encode(r.group, 2, ',', ';'))
+        end
+
         queueBookCommand('move', slot, string.format('%d %s', dest, expected))
         state.pending.destination = dest
     end
@@ -1234,7 +1266,7 @@ function editor.handleMessage(message)
         if state.selectedSlot[1] == row.slot then
             loadDraft(row.slot)
             if state.newSlot == row.slot then
-                setDraft({ target = -1, condition = -1, argument = 0, action = -1, retry = 0 })
+                setDraft({ target = -1, group = { mode = 'all', { -1, 0 } }, action = -1, retry = 0 })
                 state.selectedCategory[1] = 1
                 state.status = 'New rule. Choose IF and THEN, then Save.'
             end

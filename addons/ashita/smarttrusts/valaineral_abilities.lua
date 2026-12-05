@@ -1,5 +1,6 @@
 local imgui = require('imgui')
 local layout = require('gambit_editor')
+local groups = require('condition_group')
 
 local trustIndex
 local firstSlot = 2
@@ -26,15 +27,19 @@ local function clearData()
     state.pending = nil
     state.options = {}
     state.rows = {}
+    state.group = nil
     state.choice[1] = 0
 end
 
-local function queueCommand(operation, slot, option)
+local function queueCommand(operation, slot, option, group)
     local command
     if operation == 'abilities' then
         command = string.format('/say !trust %d abilities %d', trustIndex, slot)
     else
         command = string.format('/say !trust %d ability %d %d', trustIndex, slot, option)
+        if group then
+            command = string.format('%s %s %s', command, group.mode, groups.encode(group, 1, ' ', ' '))
+        end
     end
 
     state.pending =
@@ -42,6 +47,8 @@ local function queueCommand(operation, slot, option)
         operation = operation,
         slot = slot,
         option = option,
+        expected = group and groups.copy(group),
+        predicates = {},
         sentAt = getTick(),
     }
     state.status = string.format('Loading Valaineral priority %02d...', slot)
@@ -81,6 +88,7 @@ local function loadRow(slot)
         return
     end
 
+    state.group = row.group and groups.copy(row.group)
     state.choice[1] = row.savedOption ~= 0 and row.savedOption or row.defaultOption
     if row.savedOption == 0 then
         local stock = getOption(slot, row.defaultOption)
@@ -135,7 +143,8 @@ local function makeSlotLabel(slot)
         return string.format('Priority %02d - not loaded', slot)
     end
 
-    return string.format('Priority %02d - %s', slot, row.condition)
+    local stock = getOption(slot, row.defaultOption)
+    return string.format('Priority %02d - %s', slot, stock and stock.label or row.condition)
 end
 
 local function selectSlot(slot)
@@ -146,10 +155,43 @@ local function selectSlot(slot)
     end
 end
 
+local function markDirty()
+    state.status = string.format('Priority %02d has unsaved changes.', state.selectedSlot[1])
+end
+
 local function renderCondition()
-    layout.fixedField('Target', 'Set by stock rule')
-    layout.fixedField('Condition', state.rows[state.selectedSlot[1]].condition)
-    imgui.TextDisabled('This condition is fixed by the stock rule.')
+    local row = state.rows[state.selectedSlot[1]]
+    layout.fixedField('Target', row.target or 'Set by stock rule')
+    if not state.group then
+        layout.fixedField('Condition', row.condition)
+        return
+    end
+
+    groups.render(state.group, function(pair)
+        local selected = row.predicates[pair[1]]
+        if imgui.BeginCombo('Condition', selected and selected.label or 'Choose a condition') then
+            for _, entry in ipairs(row.choices) do
+                if imgui.Selectable(entry.label, pair[1] == entry.id) then
+                    pair[1] = entry.id
+                    pair[2] = math.max(entry.min, math.min(entry.max, pair[2]))
+                    selected = entry
+                    markDirty()
+                end
+            end
+
+            imgui.EndCombo()
+        end
+
+        if selected and selected.min ~= selected.max then
+            local value = { pair[2] }
+            if imgui.InputInt('Argument', value, 1, 10) then
+                pair[2] = math.max(selected.min, math.min(selected.max, value[1]))
+                markDirty()
+            end
+
+            imgui.TextDisabled(string.format('Enter an integer from %d to %d.', selected.min, selected.max))
+        end
+    end, markDirty)
 end
 
 local function renderAction()
@@ -206,18 +248,60 @@ local function renderAction()
 
     layout.fixedField('Retry delay', 'Stock timing')
     if selected then
-        imgui.TextWrapped(string.format('%s -> use %s when available.', row.condition, selected.label))
+        local description = row.condition
+        if state.group then
+            local terms = {}
+            for _, pair in ipairs(state.group) do
+                local entry = row.predicates[pair[1]]
+                if not entry then
+                    imgui.TextDisabled('Choose a condition for each line.')
+                    return
+                end
+
+                local text = entry.label
+                if text:match(' percent$') then
+                    text = string.format('%s %d%%', text:gsub(' percent$', ''), pair[2])
+                elseif text == 'Missing at least HP' then
+                    text = string.format('Missing at least %d HP', pair[2])
+                elseif text == 'Timer interval in seconds' then
+                    text = string.format('Timer interval of %d seconds', pair[2])
+                elseif entry.min ~= entry.max then
+                    text = string.format('%s %d', text, pair[2])
+                end
+
+                table.insert(terms, text)
+            end
+
+            description = table.concat(terms, state.group.mode == 'all' and ' AND ' or ' OR ')
+        end
+
+        imgui.TextWrapped(string.format('If %s, use %s when available.', description, selected.label))
     end
 end
 
 local function canSave(slot)
     local row = state.rows[slot]
-    if state.choice[1] == row.defaultOption then
-        return row.savedOption ~= 0
+    local changedGroup = not groups.equal(row.group, state.group)
+    local option = state.choice[1] == row.defaultOption and 0 or state.choice[1]
+    if not changedGroup and option == row.savedOption then
+        return false
+    end
+
+    if state.group then
+        for _, pair in ipairs(state.group) do
+            local entry = row.predicates[pair[1]]
+            if not entry or pair[2] < entry.min or pair[2] > entry.max then
+                return false
+            end
+        end
+    end
+
+    if option == 0 and not changedGroup then
+        return true
     end
 
     local chosen = getOption(slot, state.choice[1])
-    return chosen and row.savedOption ~= chosen.id and optionDisabledReason(slot, chosen, row) == ''
+    return chosen and optionDisabledReason(slot, chosen, row) == ''
 end
 
 local function checkTimeout()
@@ -233,7 +317,7 @@ local view =
 {
     name = 'Valaineral',
     description = function()
-        return 'Server stock rules. You can replace a job ability on these priorities. Their order is fixed.'
+        return 'Edit the conditions and job ability for each priority. Target, order and retry timing come from the stock rule.'
     end,
 
     first = firstSlot,
@@ -255,7 +339,8 @@ local view =
     canSave = canSave,
     save = function(slot)
         local choice = state.choice[1]
-        queueCommand('ability', slot, choice == state.rows[slot].defaultOption and 0 or choice)
+        local group = not groups.equal(state.group, state.rows[slot].group) and state.group or nil
+        queueCommand('ability', slot, choice == state.rows[slot].defaultOption and 0 or choice, group)
     end,
 
     canLoadStock = function()
@@ -264,6 +349,7 @@ local view =
 
     loadStock = function(slot)
         state.choice[1] = state.rows[slot].defaultOption
+        state.group = state.rows[slot].stock and groups.copy(state.rows[slot].stock)
     end,
 }
 
@@ -331,6 +417,33 @@ function editor.handleMessage(message)
         return true
     end
 
+    if message:match('^KJAPRED|') then
+        local index, slot, id, minimum, maximum, label = message:match('^KJAPRED|(%d+)|(%d+)|(%d+)|(%d+)|(%d+)|([^|]+)$')
+        if
+            state.pending and tonumber(index) == trustIndex and
+            tonumber(slot) == state.pending.slot
+        then
+            id = tonumber(id)
+            state.pending.predicates[id] = { id = id, min = tonumber(minimum), max = tonumber(maximum), label = label }
+        end
+
+        return true
+    end
+
+    if message:match('^KJACOND|') then
+        local index, slot, mode, pairs, stockMode, stockPairs, target = message:match('^KJACOND|(%d+)|(%d+)|(%a+)|([^|]+)|(%a+)|([^|]+)|([^|]+)$')
+        if
+            state.pending and tonumber(index) == trustIndex and
+            tonumber(slot) == state.pending.slot
+        then
+            state.pending.group = groups.parse(mode, pairs)
+            state.pending.stock = groups.parse(stockMode, stockPairs)
+            state.pending.target = target
+        end
+
+        return true
+    end
+
     if message:match('^KJALIST|') then
         if not state.pending then
             return true
@@ -384,19 +497,42 @@ function editor.handleMessage(message)
             return true
         end
 
+        local pending = state.pending
+        if pending.expected and not groups.equal(pending.expected, pending.group) then
+            return true
+        end
+
+        local choices = {}
+        for _, predicate in pairs(pending.predicates) do
+            table.insert(choices, predicate)
+        end
+
+        table.sort(choices, function(left, right)
+            return left.id < right.id
+        end)
+
         state.rows[slot] =
         {
             level = level,
             savedOption = savedOption,
             defaultOption = defaultOption,
             condition = condition,
+            predicates = pending.predicates,
+            choices = choices,
+            group = pending.group,
+            stock = pending.stock,
+            target = pending.target,
         }
         local operation = state.pending.operation
         state.pending = nil
         state.selectedSlot[1] = slot
         loadRow(slot)
         if operation == 'ability' then
-            state.status = savedOption == 0 and string.format('Priority %02d restored to its stock ability.', slot) or string.format('Priority %02d ability saved.', slot)
+            if savedOption == 0 and groups.equal(pending.group, pending.stock) then
+                state.status = string.format('Priority %02d restored to its stock ability. Resummon to apply it.', slot)
+            else
+                state.status = string.format('Priority %02d saved. Resummon Valaineral to apply it.', slot)
+            end
         end
 
         return true

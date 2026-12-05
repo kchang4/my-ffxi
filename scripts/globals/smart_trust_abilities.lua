@@ -1,6 +1,7 @@
 -----------------------------------
 -- Server-owned Trust ability grants and stable stock-row action choices.
 -----------------------------------
+local groups = require('scripts/globals/smart_trust_conditions')
 local abilities = {}
 
 -- Option IDs are persisted. Append new entries; never reorder existing ones.
@@ -20,7 +21,7 @@ local manifests =
     kupipi = {},
 }
 
--- Each row retains its native target, predicates, timing, and unlock level.
+-- Each ability row retains its native target, timing, and unlock level.
 local rows =
 {
     valaineral =
@@ -58,6 +59,79 @@ local function optionKey(name, slot)
     return string.format('SmartTrustAbility_%s_%d', name, slot)
 end
 
+local function conditionKey(name, slot)
+    return string.format('SmartTrustCond_%s_%d', name, slot)
+end
+
+local function conditionChoices(conditions)
+    local choices = {}
+    for key, definition in pairs(groups.scalar) do
+        local range = groups.ranges[definition[2]]
+        table.insert(choices, { ai.c[key], range[1], range[2], definition[1] })
+    end
+
+    local group = conditions
+    if type(conditions[1]) == 'table' and conditions[1].conditions then
+        group = conditions[1]
+    end
+
+    local predicates = group.conditions or group
+    if type(predicates[1]) == 'number' then
+        predicates = { predicates }
+    end
+
+    for _, predicate in ipairs(predicates) do
+        local found = false
+        for _, choice in ipairs(choices) do
+            found = found or choice[1] == predicate[1]
+        end
+
+        if not found then
+            local label = 'Stock condition'
+            if predicate[1] == ai.c.CASTING_DEBUFF then
+                label = 'Casting debuff magic'
+            elseif predicate[1] == ai.c.JA_ON_COOLDOWN then
+                label = 'Sentinel has a recast time'
+            else
+                for key, value in pairs(xi.effect) do
+                    if value == predicate[2] then
+                        label = string.format('%s %s', predicate[1] == ai.c.NOT_STATUS and 'Lacks' or 'Has', key:lower():gsub('_', ' '))
+                        break
+                    end
+                end
+            end
+
+            table.insert(choices, { predicate[1], predicate[2], predicate[2], label })
+        end
+    end
+
+    table.sort(choices, function(left, right)
+        return left[1] < right[1]
+    end)
+
+    return choices, predicates, group.logic == ai.logic.OR.value and 'any' or 'all'
+end
+
+local function validPredicate(choices, condition, argument)
+    if
+        not condition or not argument or
+        condition ~= math.floor(condition) or argument ~= math.floor(argument)
+    then
+        return false
+    end
+
+    for _, choice in ipairs(choices) do
+        if
+            choice[1] == condition and
+            argument >= choice[2] and argument <= choice[3]
+        then
+            return true
+        end
+    end
+
+    return false
+end
+
 abilities.stockGrant = function(name, slot)
     local row = rows[name][slot]
     if row then
@@ -68,7 +142,8 @@ end
 
 abilities.restore = function(player, name, slot)
     if rows[name][slot] then
-        player:setCharVar(optionKey(name, slot), 0)
+        player:setVolatileCharVar(optionKey(name, slot), 0)
+        groups.write(player, conditionKey(name, slot), nil)
     end
 end
 
@@ -98,6 +173,20 @@ abilities.forTrust = function(mob, name, addGambit)
                 return
             end
 
+            if enabled then
+                local mode, predicates = groups.read(master, conditionKey(name, slot))
+                if #predicates > 0 then
+                    local choices = conditionChoices(conditions)
+                    for _, predicate in ipairs(predicates) do
+                        if not validPredicate(choices, predicate[1], predicate[2]) then
+                            return
+                        end
+                    end
+
+                    conditions = groups.native(mode, predicates)
+                end
+            end
+
             action = { ai.r.JA, ai.s.SPECIFIC, grant[1] }
         end
 
@@ -105,7 +194,7 @@ abilities.forTrust = function(mob, name, addGambit)
     end
 end
 
-abilities.command = function(player, name, trustIndex, slot, option)
+abilities.command = function(player, name, trustIndex, slot, option, suffix)
     local index = tonumber(slot)
     local catalog = manifests[name]
     local row = rows[name] and rows[name][index]
@@ -129,6 +218,9 @@ abilities.command = function(player, name, trustIndex, slot, option)
         end
     end
 
+    local template = require('scripts/globals/valaineral_gambits').template(index)
+    local choices, stockPredicates, stockMode = conditionChoices(template[2])
+    local prefix = conditionKey(name, index)
     local key = optionKey(name, index)
     if option ~= nil then
         local choice = tonumber(option)
@@ -137,15 +229,42 @@ abilities.command = function(player, name, trustIndex, slot, option)
             return
         end
 
+        local grant = catalog[choice == 0 and row[1] or choice]
         if
-            choice ~= 0 and
-            (level < catalog[row[1]][2] or level < catalog[choice][2])
+            (choice ~= 0 or suffix ~= nil) and
+            (level < catalog[row[1]][2] or level < grant[2])
         then
             player:printToPlayer('TRUSTERR|ability|This row or ability is locked at the current level.', xi.msg.channel.SYSTEM_3)
             return
         end
 
-        player:setCharVar(key, choice)
+        local mode, predicates
+        if suffix ~= nil then
+            mode, predicates = groups.parse(suffix, 4, function(condition, argument)
+                return validPredicate(choices, condition, argument)
+            end)
+
+            if not mode then
+                player:printToPlayer('TRUSTERR|ability|Choose All or Any and one to four allowed predicates.', xi.msg.channel.SYSTEM_3)
+                return
+            end
+        end
+
+        if predicates and #predicates == 1 then
+            mode = 'all'
+        end
+
+        player:setVolatileCharVar(key, choice)
+        if mode then
+            if
+                mode == stockMode and
+                groups.serialize(predicates) == groups.serialize(stockPredicates)
+            then
+                groups.write(player, prefix, nil)
+            else
+                groups.write(player, prefix, mode, predicates)
+            end
+        end
     end
 
     for id, entry in ipairs(catalog) do
@@ -153,6 +272,22 @@ abilities.command = function(player, name, trustIndex, slot, option)
             string.format('KJALIST|%d|%d|%d|%d|%s', trustIndex, index, id, entry[2], entry[3]),
             xi.msg.channel.SYSTEM_3)
     end
+
+    for _, predicate in ipairs(choices) do
+        player:printToPlayer(
+            string.format('KJAPRED|%d|%d|%d|%d|%d|%s', trustIndex, index, unpack(predicate)),
+            xi.msg.channel.SYSTEM_3)
+    end
+
+    local mode, predicates = groups.read(player, prefix)
+    if #predicates == 0 then
+        mode, predicates = stockMode, stockPredicates
+    end
+
+    player:printToPlayer(
+        string.format('KJACOND|%d|%d|%s|%s|%s|%s|%s', trustIndex, index, mode, groups.serialize(predicates), stockMode,
+            groups.serialize(stockPredicates), template[1] == ai.t.SELF and 'Self' or 'Current enemy'),
+        xi.msg.channel.SYSTEM_3)
 
     player:printToPlayer(
         string.format('KJA|%d|%d|%d|%d|%d|%s', trustIndex, index, level, player:getCharVar(key), row[1], row[2]),

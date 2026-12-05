@@ -25,15 +25,6 @@ catalog.targets =
 -- Name, argument kind, optional reason the predicate cannot be edited here.
 catalog.conditions =
 {
-    ALWAYS = { 'Always', 'none' },
-    HPP_LT = { 'HP below percent', 'hp' },
-    HPP_GTE = { 'HP at least percent', 'hp' },
-    MPP_LT = { 'MP below percent', 'mp' },
-    MPP_GTE = { 'MP at least percent', 'mp' },
-    TP_LT = { 'TP below', 'tp' },
-    TP_GTE = { 'TP at least', 'tp' },
-    LVL_LT = { 'Level below', 'level' },
-    LVL_GTE = { 'Level at least', 'level' },
     STATUS = { 'Has status effect', 'effect' },
     NOT_STATUS = { 'Lacks status effect', 'effect' },
     STATUS_FLAG = { 'Has effect with flag', 'flag' },
@@ -47,13 +38,11 @@ catalog.conditions =
     READYING_JA = { 'Using job ability', 'none' },
     CASTING_MA = { 'Casting magic', 'none' },
     CASTING_DEBUFF = { 'Casting debuff magic', 'none' },
-    RANDOM = { 'Random chance percent', 'chance' },
     NO_SAMBA = { 'Lacks Drain or Haste Samba', 'none' },
     NO_STORM = { 'Lacks storm effect', 'none' },
     PT_HAS_TANK = { 'Party has a Paladin, Ninja, or Rune Fencer', 'none' },
     NOT_PT_HAS_TANK = { 'Party has no Paladin, Ninja, or Rune Fencer', 'none' },
     IS_ECOSYSTEM = { 'Is ecosystem', 'ecosystem' },
-    HP_MISSING = { 'Missing at least HP', 'missing' },
     CASTING_ELEMENT_MA = { 'Casting fire, ice, wind, earth, lightning, or water magic', 'none' },
     CAST_ELE_MA_SELF = { 'Casting fire, ice, wind, earth, lightning, or water magic on Kupipi', 'none' },
     CASTING_ELE_MA_AOE = { 'Casting area magic of fire, ice, wind, earth, lightning, or water', 'none' },
@@ -64,8 +53,11 @@ catalog.conditions =
     SUB_ANIMATION = { 'Sub animation equals', 'none', 'Internal animation values are not editable.' },
     JA_ON_COOLDOWN = { 'Job ability has recast time', 'none', 'Native check reads ability data, not live cooldown.' },
     VAL_URIEL_CHECK = { 'Valaineral Uriel Blade check', 'none', 'Specific to Valaineral.' },
-    TIMER = { 'Timer interval in seconds', 'time' },
 }
+
+for key, choice in pairs(require('scripts/globals/smart_trust_conditions').scalar) do
+    catalog.conditions[key] = choice
+end
 
 catalog.actions =
 {

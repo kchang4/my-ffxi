@@ -2,6 +2,7 @@
 -- Per-character Kupipi gambits, stored independently from the stock rule mask.
 -----------------------------------
 local catalog = require('scripts/globals/kupipi_catalog')
+local groups = require('scripts/globals/smart_trust_conditions')
 local book = {}
 local slotCount = 32
 
@@ -45,76 +46,31 @@ local function encode(target, condition, argument, action, delay)
     return 1 + target + 16 * (predicate + predicateCount * (action - 1 + actionCount * retry))
 end
 
-local function validate(target, condition, argument, action, delay)
-    for _, value in ipairs({ target, condition, argument, action, delay }) do
-        if type(value) ~= 'number' or value ~= math.floor(value) then
-            return false
-        end
-    end
-
+local function validPredicate(condition, argument)
     if
-        target == nil or condition == nil or argument == nil or
-        action == nil or delay == nil
+        not condition or not argument or
+        condition < 0 or condition >= 64 or argument < 0 or argument >= 4096 or
+        condition ~= math.floor(condition) or argument ~= math.floor(argument)
     then
         return false
-    end
-
-    local actionDef = catalog.getAction(action)
-    local targetDef
-    for key, def in pairs(catalog.targets) do
-        if ai.t[key] == target then
-            targetDef = def
-            break
-        end
     end
 
     local conditionDef
-    for key, def in pairs(catalog.conditions) do
+    for key, definition in pairs(catalog.conditions) do
         if ai.c[key] == condition then
-            conditionDef = def
+            conditionDef = definition
             break
         end
     end
 
-    if
-        not targetDef or targetDef[3] or
-        not conditionDef or conditionDef[3] or
-        not actionDef or actionDef[3] ~= targetDef[2] or
-        target < 0 or target >= 16 or condition < 0 or condition >= 64 or
-        argument < 0 or argument >= 4096
-    then
-        return false
-    end
-
-    if catalog.actionDetails(actionDef) ~= '-' then
-        return false
-    end
-
-    local validDelay = false
-    for _, seconds in ipairs(catalog.delays) do
-        if seconds == delay then
-            validDelay = true
-            break
-        end
-    end
-
-    if not validDelay then
+    if not conditionDef or conditionDef[3] then
         return false
     end
 
     local kind = conditionDef[2]
-    if kind == 'none' then
-        return argument == 0
-    elseif kind == 'hp' or kind == 'mp' or kind == 'chance' then
-        return argument <= 100
-    elseif kind == 'tp' then
-        return argument <= 3000
-    elseif kind == 'level' then
-        return argument >= 1 and argument <= 255
-    elseif kind == 'missing' then
-        return argument >= 1
-    elseif kind == 'time' then
-        return true
+    local range = groups.ranges[kind]
+    if range then
+        return argument >= range[1] and argument <= range[2]
     elseif kind == 'effect' or kind == 'flag' then
         local keys = kind == 'effect' and catalog.effects or catalog.flags
         local values = kind == 'effect' and xi.effect or xi.effectFlag
@@ -128,6 +84,40 @@ local function validate(target, condition, argument, action, delay)
             if id == argument then
                 return true
             end
+        end
+    end
+
+    return false
+end
+
+local function validate(target, condition, argument, action, delay)
+    if
+        not target or target < 0 or target >= 16 or
+        not action or not delay or not validPredicate(condition, argument)
+    then
+        return false
+    end
+
+    local actionDef = catalog.getAction(action)
+    if not actionDef or catalog.actionDetails(actionDef) ~= '-' then
+        return false
+    end
+
+    local targetDef
+    for key, definition in pairs(catalog.targets) do
+        if ai.t[key] == target then
+            targetDef = definition
+            break
+        end
+    end
+
+    if not targetDef or targetDef[3] or actionDef[3] ~= targetDef[2] then
+        return false
+    end
+
+    for _, seconds in ipairs(catalog.delays) do
+        if seconds == delay then
+            return true
         end
     end
 
@@ -240,6 +230,7 @@ book.restore = function(player, slot)
         end
 
         player:setVolatileCharVar(slotKey(slot), encode(unpack(rule)))
+        groups.write(player, slotKey(slot), nil)
     end
 
     return true
@@ -267,11 +258,25 @@ book.register = function(mob, profile)
         end
 
         if target then
-            local reaction = spellReaction(action)
-            if delay > 0 then
-                mob:addGambit(target, { condition, argument }, reaction, delay)
-            else
-                mob:addGambit(target, { condition, argument }, reaction)
+            local mode, predicates = 'all', {}
+            if custom then
+                mode, predicates = groups.read(owner, slotKey(slot))
+            end
+
+            local valid = #predicates <= 3
+            for _, predicate in ipairs(predicates) do
+                valid = valid and validPredicate(predicate[1], predicate[2])
+            end
+
+            if valid then
+                table.insert(predicates, 1, { condition, argument })
+                local reaction = spellReaction(action)
+                local conditions = groups.native(mode, predicates)
+                if delay > 0 then
+                    mob:addGambit(target, conditions, reaction, delay)
+                else
+                    mob:addGambit(target, conditions, reaction)
+                end
             end
         end
     end
@@ -331,16 +336,33 @@ book.command = function(player, input)
             return
         end
 
-        local t, c, v, a, d = args:match('^(%d+) (%d+) (%d+) (%d+) (%d+)$')
+        local t, c, v, a, d, suffix = args:match('^(%d+) (%d+) (%d+) (%d+) (%d+)(.*)$')
         local target, condition, argument, action, delay = tonumber(t), tonumber(c), tonumber(v), tonumber(a), tonumber(d)
         if not validate(target, condition, argument, action, delay) then
             player:printToPlayer('TRUSTERR|book|This rule is outside the allowed choices.', channel)
             return
         end
 
+        local groupMode, predicates = 'all', {}
+        if suffix ~= '' and suffix:sub(1, 1) ~= ' ' then
+            player:printToPlayer('TRUSTERR|book|Separate the rule and condition group with a space.', channel)
+            return
+        end
+
+        if suffix ~= '' then
+            groupMode, predicates = groups.parse(suffix, 3, validPredicate)
+
+            if not groupMode then
+                player:printToPlayer('TRUSTERR|book|Choose All or Any and at most four valid predicates.', channel)
+                return
+            end
+        end
+
         player:setVolatileCharVar(slotKey(slot), encode(target, condition, argument, action, delay))
+        groups.write(player, slotKey(slot), groupMode, predicates)
     elseif op == 'clear' and args == '' then
         player:setVolatileCharVar(slotKey(slot), 0)
+        groups.write(player, slotKey(slot), nil)
     elseif op == 'copy' and args == '' then
         for n = 1, slotCount do
             if player:getCharVar(slotKey(n)) ~= 0 then
@@ -353,17 +375,24 @@ book.command = function(player, input)
             local rule = preset(n, threshold)
             if bit.band(mask, bit.lshift(1, n - 1)) == 0 and validate(unpack(rule)) then
                 player:setVolatileCharVar(slotKey(n), encode(unpack(rule)))
+                groups.write(player, slotKey(n), nil)
             end
         end
 
         indexed = true
     elseif op == 'move' then
-        local destination, expected = args:match('^(%d+) ([%d,]+)$')
+        local destination, expected = args:match('^(%d+) ([%d,;:%a%-]+)$')
         destination = tonumber(destination)
         local source = player:getCharVar(slotKey(slot))
+        local sourceMode, sourcePredicates = groups.read(player, slotKey(slot))
+        local expectedSource = tuple(source)
+        if #sourcePredicates > 0 or sourceMode ~= 'all' then
+            expectedSource = string.format('%s:%s:%s', expectedSource, sourceMode, groups.serialize(sourcePredicates))
+        end
+
         if
             not destination or destination < 1 or destination > slotCount or destination == slot or
-            source == 0 or tuple(source) ~= expected
+            source == 0 or expectedSource ~= expected
         then
             player:printToPlayer('TRUSTERR|book|Invalid move or the source rule changed. Refresh the list.', channel)
             return
@@ -383,8 +412,11 @@ book.command = function(player, input)
         end
 
         -- Both dirty charvars are collected together by the map's transactional persistence batch.
+        local otherMode, otherPredicates = groups.read(player, slotKey(destination))
         player:setVolatileCharVar(slotKey(slot), other)
         player:setVolatileCharVar(slotKey(destination), source)
+        groups.write(player, slotKey(slot), otherMode, otherPredicates)
+        groups.write(player, slotKey(destination), sourceMode, sourcePredicates)
         slot = destination
         indexed = true
     elseif op == 'mode' and (args == 'custom' or args == 'default') then
@@ -422,7 +454,13 @@ book.command = function(player, input)
     local custom = player:getCharVar(slotKey(slot))
     local mode = player:getCharVar('SmartKupCustom') == 1 and 'custom' or 'default'
     local active = bit.band(mask, bit.lshift(1, slot - 1)) == 0 and 1 or 0
-    player:printToPlayer(string.format('KUPBOOK|%d|%s|%s|%d|%s', slot, mode, tuple(stock), active, tuple(custom)), channel)
+    local groupMode, predicates = groups.read(player, slotKey(slot))
+    local response = string.format('KUPBOOK|%d|%s|%s|%d|%s', slot, mode, tuple(stock), active, tuple(custom))
+    if #predicates > 0 then
+        response = string.format('%s|%s|%s', response, groupMode, groups.serialize(predicates))
+    end
+
+    player:printToPlayer(response, channel)
 end
 
 return book

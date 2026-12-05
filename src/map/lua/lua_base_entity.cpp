@@ -16452,7 +16452,6 @@ auto CLuaBaseEntity::addGambit(uint16 targ, const sol::table& predicates, const 
                             auto              predicateArg   = predicateTable.get<uint32>(2);
                             wrappedPredicates.emplace_back(predicateType, predicateArg);
                         }
-                        predicateGroups.emplace_back(logic, wrappedPredicates);
                     }
                     else
                     {

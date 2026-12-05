@@ -348,14 +348,17 @@ commandObj.onTrigger = function(player, input)
         require('scripts/globals/smart_trust_rules').command(player, trustName, index, slot, enabled)
         return
     elseif verb == 'ability' or verb == 'abilities' then
-        local slot, option
+        local slot, option, suffix
         if verb == 'ability' then
-            slot, option = args:match('^(%d+)%s+(%d+)$')
+            slot, option, suffix = args:match('^(%d+)%s+(%d+)%s+(.+)$')
+            if not slot then
+                slot, option = args:match('^(%d+)%s+(%d+)$')
+            end
         else
             slot = args:match('^(%d+)$')
         end
 
-        require('scripts/globals/smart_trust_abilities').command(player, trustName, index, slot, option)
+        require('scripts/globals/smart_trust_abilities').command(player, trustName, index, slot, option, suffix)
         return
     elseif bookOperations[verb] then
         if trustName ~= 'kupipi' then

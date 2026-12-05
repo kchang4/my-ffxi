@@ -31,7 +31,9 @@ Resummon to apply **Party cures** and **Combat positioning**. Valaineral's routi
 
 Choose **Edit gambits** for either Trust. Select a **Priority slot**, read or edit its **IF** condition, choose its **THEN** action, and click **Save**. **Load stock row** copies the default into the draft for that priority. Click **Save** to apply it. Switching Trusts in the main window switches the open editor and discards unsaved edits. **Enable or disable stock rules** opens the original rule toggles.
 
-Kupipi supports custom spell rules. Valaineral supports changing the job ability on his stock ability rules. His target, condition and timing appear as read-only fields. Resummon after saving to rebuild combat rules.
+In the **IF** section, choose **Add condition** to put a second check on the same rule. **Match** then offers **All conditions** (every check must pass) or **Any condition** (one passing check is enough). A rule holds one to four conditions, one target selector and one action. Use **Remove condition** to drop a check. For a party-member target, the server evaluates the group for each candidate separately.
+
+Kupipi's personal spell rules and Valaineral's ten job ability priorities support these controls. Valaineral keeps the target and timing assigned to each priority. Save and resummon the Trust to use the edited rule.
 
 ## Combat positioning
 
@@ -104,7 +106,7 @@ Valaineral's Uriel Blade eligibility and weaponskill listener, TP strategy, and 
 2. Choose **IF target** and **condition**. For a status condition, choose a named effect. For a percentage, enter a whole number from 0 to 100.
 3. Choose an action section and **THEN action**. Healing and waking includes Cure I through VI and highest available Cure. Protection includes Protectra and Shellra. Status removal includes spells such as Poisona and Erase. Enemy debuffs includes Paralyze, Slow and Flash.
 4. Choose the extra retry delay (0, 15, 30, 60, 120 or 300 seconds), save the slot, and resummon Kupipi. A zero delay uses the normal combat and spell recast checks.
-5. Select a saved rule and click **Move up** or **Move down** to swap it with the nearest saved rule. Save any edits before moving. The server evaluates priorities in ascending order and skips empty positions. Action categories filter the spell picker. Each player-authored rule has one condition and one action.
+5. Select a saved rule and click **Move up** or **Move down** to swap it with the nearest saved rule. Save any edits before moving. The server evaluates priorities in ascending order and skips empty positions. Action categories filter the spell picker. Moving a rule moves all of its conditions together.
 
 The addon keeps the current draft in memory. The server owns the saved character variables and validates direct commands using the same repertoire and field checks as edits submitted through the UI.
 
@@ -119,7 +121,7 @@ In `!trust 2 add`, **2** identifies Kupipi as the Trust that runs the rule. The 
 The editor fills in these numbers when you click **Save**. A macro or direct chat command takes the fields in this order.
 
 ```text
-/say !trust 2 add <slot> <target> <condition> <value> <action> <delay>
+/say !trust 2 add <slot> <target> <condition> <value> <action> <delay> [all|any <condition> <value> ...]
 ```
 
 For example, `/say !trust 2 add 1 1 1 60 2 0` means “At priority 1, if a party member has less than 60% HP, cast the highest available Cure.”
@@ -133,13 +135,17 @@ For example, `/say !trust 2 add 1 1 1 60 2 0` means “At priority 1, if a party
 | 5 | THEN action | `2` | The editor's action ID. Here it means **Highest available Cure**. Choose `1` for **Cure I** specifically. |
 | 6 | Extra delay in seconds | `0` | How long this rule waits after its action executes before it can run again. Valid choices are `0`, `15`, `30`, `60`, `120`, and `300`. Zero adds no wait. The spell's own recast still applies. |
 
+To require both HP below 60% and at least 500 missing HP on one party member before casting Cure, use `/say !trust 2 add 1 1 1 60 2 0 all 28 500`. The first condition is part of the original command. Each extra pair follows the word `all` or `any`. A `set` replaces the whole rule, so leave off the suffix to save a single condition.
+
 **Finding IDs.** Open `/smarttrusts`, select **Kupipi → Edit gambits**, and look for the number in square brackets beside a target, condition, status, or action. Each field has its own set of IDs. For direct-command lookup, `/say !trust 2 open 1 1` requests catalog page 1 for slot 1. A reply such as `KUPPAGE|2` points to the next page. Change the final number to `2` to read it.
 
-**Typing the example by hand.** With **Use saved behavior** active, select **My rules**, or send `/say !trust 2 mode 1 custom`. This switches Kupipi to your personal list. The `1` selects the slot shown in the reply. Send the example **add** command, then use `/say !trust 2 row 1` to read it back. The last field of the reply is your saved rule, `1,1,60,2,0` (target, condition, value, action, delay). To edit that rule later, `!trust 2 set` takes the same six parameters as `!trust 2 add`. Resummon Kupipi to apply the saved list.
+**Typing the example by hand.** With **Use saved behavior** active, select **My rules**, or send `/say !trust 2 mode 1 custom`. This switches Kupipi to your personal list. The `1` selects the slot shown in the reply. Send the example **add** command, then use `/say !trust 2 row 1` to read it back. The reply includes your saved rule, `1,1,60,2,0` (target, condition, value, action, delay). To edit that rule later, `!trust 2 set` takes the same six parameters as `!trust 2 add`. Resummon Kupipi to apply the saved list.
 
 ## Choose a job ability for Valaineral
 
-Use index 1 for Valaineral. For example, `/say !trust 1 abilities 2` lists his options for priority 2. Select one of his job ability rules. The editor shows the existing condition and the actions his server script grants. The stock level requirements are Provoke at 5, Sentinel at 30, Chivalry and Defender at 50, Rampart at 62, Majesty at 70, and Fealty and Divine Emblem at 75.
+Use index 1 for Valaineral. For example, `/say !trust 1 abilities 2` lists his options for priority 2. Select one of his job ability rules. The editor shows the conditions available for that priority and the abilities his server script grants. Numeric checks accept a value in the displayed range. Stock checks such as **Lacks Sentinel** include their named effect. The stock level requirements are Provoke at 5, Sentinel at 30, Chivalry and Defender at 50, Rampart at 62, Majesty at 70, and Fealty and Divine Emblem at 75.
+
+For Chivalry, select priority **04**, change **Match** from **All conditions** to **Any condition**, and click **Save**. The command equivalent is `/say !trust 1 ability 4 0 any 3 50 6 1000`. Here `4` selects the priority, `0` keeps its stock ability, `3 50` means MP below 50%, and `6 1000` means TP at least 1,000. Changing **Match** changes when Valaineral considers Chivalry. Its own requirements and recast still apply. **Load stock row** followed by **Save** restores the original **All** group. An ability-only command such as `!trust 1 ability 4 0` changes only the action.
 
 Both the rule and the replacement ability must be unlocked. The server reads the summoned Trust's level, or the character's effective main level when planning without Valaineral summoned. For example, a level 30 Valaineral can use Sentinel in his Provoke row. If you subsequently summon him at level 20, that saved replacement stays in your profile and the row is skipped. Restore the stock choice to return the row to Provoke. Kupipi's script grants her no job abilities.
 
