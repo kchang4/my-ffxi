@@ -47,6 +47,29 @@ For example, choose Party member, Has status effect, Poison, Status removal, and
 
 Spell choices and unlock levels come from Kupipi's assigned LSB spell list. The label on Cure IV shows level 41 on the stock server. Players can prepare a higher-level rule in advance. At execution the server checks the Trust and the spell. The catalog also shows LSB options specific to other Trusts, unavailable action types, and unimplemented choices with an explanation.
 
+### Kupipi's rule command parameters
+
+The editor fills in these numbers when you click **Save**. A macro or direct chat command takes the fields in this order.
+
+```text
+/say !trust book add <slot> <target> <condition> <value> <action> <delay>
+```
+
+For example, `/say !trust book add 1 1 1 60 2 0` means “At priority 1, if a party member has less than 60% HP, cast the highest available Cure.”
+
+| Position | Field | Example | What to enter |
+| --- | --- | --- | --- |
+| 1 | Slot | `1` | A priority from 1 to 32. Lower numbers are checked first. **Add** requires an empty slot in **My rules**. |
+| 2 | IF target | `1` | The target selector ID. Here it means **Party member**. Other common choices are `0` for Kupipi herself and `2` for the current enemy. |
+| 3 | IF condition | `1` | The condition ID. Here it means **HP below percent**. At exactly 60% HP this condition is false. |
+| 4 | Condition value | `60` | What the condition tests. Here it is a whole-number HP percentage (0–100). **Has status effect** takes the status ID here. **Always** takes `0`. |
+| 5 | THEN action | `2` | The editor's action ID. Here it means **Highest available Cure**. Choose `1` for **Cure I** specifically. |
+| 6 | Extra delay in seconds | `0` | How long this rule waits after its action executes before it can run again. Valid choices are `0`, `15`, `30`, `60`, `120`, and `300`. Zero adds no wait. The spell's own recast still applies. |
+
+**Finding IDs.** Open `/smarttrusts`, select **Kupipi → Edit gambits**, and look for the number in square brackets beside a target, condition, status, or action. Each field has its own set of IDs. For direct-command lookup, `/say !trust book open 1 1` requests catalog page 1 for slot 1. A reply such as `KUPPAGE|2` points to the next page. Change the final number to `2` to read it.
+
+**Typing the example by hand.** First select **My rules**, or send `/say !trust book mode 1 custom`. This switches Kupipi to your personal list. The `1` selects the slot shown in the reply. Send the example **add** command, then use `/say !trust book show 1` to read it back. The last field of the reply is your saved rule, `1,1,60,2,0` (target, condition, value, action, delay). To edit that rule later, `book set` takes the same six parameters as `book add`. Resummon Kupipi to apply the saved list.
+
 ## Choose a job ability for Valaineral
 
 Select one of his job ability rules. The editor shows the existing condition and the actions his server script grants. The stock level requirements are Provoke at 5, Sentinel at 30, Chivalry and Defender at 50, Rampart at 62, Majesty at 70, and Fealty and Divine Emblem at 75.
