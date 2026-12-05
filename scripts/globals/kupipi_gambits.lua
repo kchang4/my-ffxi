@@ -217,9 +217,37 @@ local function tuple(value)
     return '-'
 end
 
+local function spellReaction(action)
+    local def = catalog.actions[action]
+    local spells = def[4] == 'SPECIFIC' and xi.magic.spell or xi.magic.spellFamily
+    local spell = type(def[5]) == 'number' and def[5] or spells[def[5]]
+    return { ai.r.MA, ai.s[def[4]], spell }
+end
+
+book.template = function(slot)
+    local rule = preset(slot, xi.smartTrusts.getCureThreshold('kupipi', 'default'))
+    if rule then
+        local target, condition, argument, action, delay = unpack(rule)
+        return { target, { condition, argument }, spellReaction(action), delay, 1 }
+    end
+end
+
+book.restore = function(player, slot)
+    if player:getCharVar('SmartKupCustom') == 1 then
+        local rule = preset(slot, xi.smartTrusts.getCureThreshold('kupipi', 'default'))
+        if not validate(unpack(rule)) then
+            return false
+        end
+
+        player:setVolatileCharVar(slotKey(slot), encode(unpack(rule)))
+    end
+
+    return true
+end
+
 book.register = function(mob, profile)
     local owner = mob:getMaster()
-    local enabled = xi.smartTrusts.isEnabled()
+    local enabled = not xi.smartTrusts.usesStock(owner, 'kupipi')
     local custom = enabled and owner:getCharVar('SmartKupCustom') == 1
     local mask = enabled and owner:getCharVar('SmartTrustRules_kupipi') or 0
     local threshold = xi.smartTrusts.getCureThreshold('kupipi', profile.cure)
@@ -239,10 +267,7 @@ book.register = function(mob, profile)
         end
 
         if target then
-            local def = catalog.actions[action]
-            local spells = def[4] == 'SPECIFIC' and xi.magic.spell or xi.magic.spellFamily
-            local spell = type(def[5]) == 'number' and def[5] or spells[def[5]]
-            local reaction = { ai.r.MA, ai.s[def[4]], spell }
+            local reaction = spellReaction(action)
             if delay > 0 then
                 mob:addGambit(target, { condition, argument }, reaction, delay)
             else
@@ -365,9 +390,8 @@ book.command = function(player, input)
     elseif op == 'mode' and (args == 'custom' or args == 'default') then
         player:setCharVar('SmartKupCustom', args == 'custom' and 1 or 0)
     elseif op == 'open' then
-        local requestedPage = args:match('^(%d+) list$')
-        indexed = requestedPage ~= nil
-        local page = args == '' and 1 or tonumber(requestedPage or args:match('^(%d+)$'))
+        indexed = true
+        local page = args == '' and 1 or tonumber(args:match('^(%d+)$'))
         local records = catalog.records()
         local pages = math.ceil(#records / 6)
         if not page or page < 1 or page > pages then

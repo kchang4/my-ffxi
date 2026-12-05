@@ -1,6 +1,7 @@
 local imgui = require('imgui')
 local layout = require('gambit_editor')
 
+local trustIndex
 local firstSlot = 2
 local lastSlot = 11
 local requestTimeout = 8000
@@ -31,9 +32,9 @@ end
 local function queueCommand(operation, slot, option)
     local command
     if operation == 'abilities' then
-        command = string.format('/say !trust abilities valaineral %d', slot)
+        command = string.format('/say !trust %d abilities %d', trustIndex, slot)
     else
-        command = string.format('/say !trust ability valaineral %d %d', slot, option)
+        command = string.format('/say !trust %d ability %d %d', trustIndex, slot, option)
     end
 
     state.pending =
@@ -302,7 +303,8 @@ function editor.setContext(playerId, playerName, zone, loggedIn)
     end
 end
 
-function editor.openWindow()
+function editor.openWindow(index)
+    trustIndex = index
     state.opened[1] = true
     clearData()
     requestSlot(state.selectedSlot[1])
@@ -338,7 +340,10 @@ function editor.handleMessage(message)
         local slot = tonumber(slotText)
         local id = tonumber(idText)
         local minLevel = tonumber(levelText)
-        if name ~= 'valaineral' or slot ~= state.pending.slot or not id or not minLevel then
+        if
+            tonumber(name) ~= trustIndex or slot ~= state.pending.slot or
+            not id or not minLevel
+        then
             return true
         end
 
@@ -363,7 +368,7 @@ function editor.handleMessage(message)
         local savedOption = tonumber(savedText)
         local defaultOption = tonumber(defaultText)
         if
-            name ~= 'valaineral' or
+            tonumber(name) ~= trustIndex or
             slot ~= state.pending.slot or
             not level or
             not savedOption or

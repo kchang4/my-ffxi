@@ -1,6 +1,7 @@
 local imgui = require('imgui')
 local layout = require('gambit_editor')
 
+local trustIndex
 local slotCount = 32
 local requestTimeout = 8000
 local maximumCatalogPage = 128
@@ -127,7 +128,7 @@ end
 
 local function queueBookCommand(operation, slot, arguments)
     local suffix = arguments or ''
-    local command = string.format('/say !trust book %s %d', operation, slot)
+    local command = string.format('/say !trust %d %s %d', trustIndex, operation, slot)
     if suffix ~= '' then
         command = string.format('%s %s', command, suffix)
     end
@@ -152,7 +153,7 @@ local function startOpen(slot)
     state.selectedSlot[1] = slot
     state.expectedPage = 1
     state.visitedPages[1] = true
-    queueBookCommand('open', slot, '1 list')
+    queueBookCommand('open', slot, '1')
     state.pending.page = 1
     state.status = 'Loading the server catalog...'
 end
@@ -162,7 +163,7 @@ local function requestShow(slot)
         return
     end
 
-    queueBookCommand('show', slot)
+    queueBookCommand('row', slot)
 end
 
 local function parseTuple(value)
@@ -1022,7 +1023,8 @@ function editor.setContext(playerId, playerName, zone, loggedIn)
     end
 end
 
-function editor.openWindow()
+function editor.openWindow(index)
+    trustIndex = index
     state.opened[1] = true
     startOpen(state.selectedSlot[1])
 end
@@ -1043,7 +1045,7 @@ function editor.handleMessage(message)
         local operation, detail = errorDetail:match('^([^|]+)|(.+)$')
         if
             operation ~= 'open' and
-            operation ~= 'show' and
+            operation ~= 'row' and
             operation ~= 'set' and
             operation ~= 'clear' and
             operation ~= 'mode'
@@ -1137,7 +1139,7 @@ function editor.handleMessage(message)
         state.pending.page = nextPage
         state.pending.sentAt = getTick()
         state.status = string.format('Loading catalog page %d...', nextPage)
-        AshitaCore:GetChatManager():QueueCommand(1, string.format('/say !trust book open %d %d list', state.pending.slot, nextPage))
+        AshitaCore:GetChatManager():QueueCommand(1, string.format('/say !trust %d open %d %d', trustIndex, state.pending.slot, nextPage))
         return true
     end
 
@@ -1201,7 +1203,7 @@ function editor.handleMessage(message)
             state.selectedSlot[1] = row.slot
         end
 
-        if pending.operation ~= 'show' or row.custom then
+        if pending.operation ~= 'row' or row.custom then
             state.newSlot = nil
         end
 
@@ -1215,7 +1217,7 @@ function editor.handleMessage(message)
         if pending.operation == 'open' then
             state.catalogReady = true
             state.status = 'Priority book and catalog loaded.'
-        elseif pending.operation == 'show' then
+        elseif pending.operation == 'row' then
             state.status = string.format('Priority %02d loaded.', row.slot)
         elseif pending.operation == 'set' then
             state.status = string.format('Priority %02d saved in the custom list.', row.slot)

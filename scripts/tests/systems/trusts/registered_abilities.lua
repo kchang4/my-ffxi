@@ -113,7 +113,7 @@ describe('Registered Trust job abilities', function()
         local valaineral = spawnValaineral(player)
         assert(valaineral:getMainLvl() == 20, 'precondition: Valaineral is level 20')
 
-        local lines = sendCommand(player, '!trust abilities valaineral 3')
+        local lines = sendCommand(player, '!trust 1 abilities 3')
         local expected =
         {
             { 1, 5, 'Provoke' },
@@ -126,21 +126,21 @@ describe('Registered Trust job abilities', function()
             { 8, 75, 'Divine Emblem' },
         }
 
-        assert(countPrefix(lines, 'KJALIST|valaineral|3|') == #expected, 'Valaineral did not return all eight abilities')
+        assert(countPrefix(lines, 'KJALIST|1|3|') == #expected, 'Valaineral did not return all eight abilities')
         for _, option in ipairs(expected) do
-            local prefix = string.format('KJALIST|valaineral|3|%d|%d|', option[1], option[2])
+            local prefix = string.format('KJALIST|1|3|%d|%d|', option[1], option[2])
             local row = findLine(lines, prefix)
             assert(row and row:sub(#prefix + 1) == option[3], string.format('option %d did not match its English name and level', option[1]))
         end
 
-        local state = findLine(lines, 'KJA|valaineral|3|')
-        assert(state == 'KJA|valaineral|3|20|0|2|Self lacks Sentinel', 'low-level row state was not reported correctly')
+        local state = findLine(lines, 'KJA|1|3|')
+        assert(state == 'KJA|1|3|20|0|2|Self lacks Sentinel', 'low-level row state was not reported correctly')
 
-        local rejection = sendCommand(player, '!trust ability valaineral 3 1')
+        local rejection = sendCommand(player, '!trust 1 ability 3 1')
         assert(findLine(rejection, 'TRUSTERR|ability|'), 'a Provoke choice was accepted for a locked Sentinel row')
         assert(player:getCharVar('SmartTrustAbility_valaineral_3') == 0, 'rejected ability choice changed the saved value')
 
-        rejection = sendCommand(player, '!trust ability valaineral 2 8')
+        rejection = sendCommand(player, '!trust 1 ability 2 8')
         assert(findLine(rejection, 'TRUSTERR|ability|'), 'a level 75 ability was accepted at level 20')
         assert(player:getCharVar('SmartTrustAbility_valaineral_2') == 0, 'rejected high-level choice changed the saved value')
     end)
@@ -150,15 +150,15 @@ describe('Registered Trust job abilities', function()
         local valaineral = spawnValaineral(player)
         assert(valaineral:getMainLvl() == 80, 'precondition: Valaineral is level 80')
 
-        local lines = sendCommand(player, '!trust ability valaineral 2 8')
-        assert(findLine(lines, 'KJA|valaineral|2|80|8|1|Always'), 'Divine Emblem selection was not returned with its stock default')
+        local lines = sendCommand(player, '!trust 1 ability 2 8')
+        assert(findLine(lines, 'KJA|1|2|80|8|1|Always'), 'Divine Emblem selection was not returned with its stock default')
         assert(player:getCharVar('SmartTrustAbility_valaineral_2') == 8, 'Divine Emblem selection was not stored')
 
-        lines = sendCommand(player, '!trust ability valaineral 2 0')
-        assert(findLine(lines, 'KJA|valaineral|2|80|0|1|Always'), 'restore did not return the row to its stock Provoke')
+        lines = sendCommand(player, '!trust 1 ability 2 0')
+        assert(findLine(lines, 'KJA|1|2|80|0|1|Always'), 'restore did not return the row to its stock Provoke')
         assert(player:getCharVar('SmartTrustAbility_valaineral_2') == 0, 'restore did not clear the saved override')
 
-        sendCommand(player, '!trust ability valaineral 2 8')
+        sendCommand(player, '!trust 1 ability 2 8')
         local mob = spawnTestTarget(player)
         releaseValaineral(player, valaineral)
         valaineral = spawnValaineral(player)
@@ -181,14 +181,14 @@ describe('Registered Trust job abilities', function()
 
         valaineral:removeListener('TEST_REGISTERED_DIVINE_EMBLEM')
         assert(usedEmblem, 'resummoned Valaineral did not register its selected Divine Emblem action')
-        lines = sendCommand(player, '!trust abilities valaineral 2')
-        assert(findLine(lines, 'KJA|valaineral|2|80|8|1|Always'), 'saved selection did not survive resummon')
+        lines = sendCommand(player, '!trust 1 abilities 2')
+        assert(findLine(lines, 'KJA|1|2|80|8|1|Always'), 'saved selection did not survive resummon')
     end)
 
     it('does not register a saved ability below its own unlock level after resummon', function()
         local player = xi.test.world:spawnPlayer({ zone = xi.zone.WEST_RONFAURE, job = xi.job.WAR, level = 80 })
         local valaineral = spawnValaineral(player)
-        sendCommand(player, '!trust ability valaineral 2 8')
+        sendCommand(player, '!trust 1 ability 2 8')
         local mob = spawnTestTarget(player)
         releaseValaineral(player, valaineral)
 
@@ -208,17 +208,17 @@ describe('Registered Trust job abilities', function()
         valaineral:removeListener('TEST_LOCKED_DIVINE_EMBLEM')
         assert(not usedEmblem, 'a saved level 75 ability ran after Valaineral resummoned at level 74')
 
-        local lines = sendCommand(player, '!trust abilities valaineral 2')
-        assert(findLine(lines, 'KJA|valaineral|2|74|8|1|Always'), 'the locked saved option was not retained for display')
+        local lines = sendCommand(player, '!trust 1 abilities 2')
+        assert(findLine(lines, 'KJA|1|2|74|8|1|Always'), 'the locked saved option was not retained for display')
     end)
 
     it('keeps Kupipi without registered job abilities', function()
         local player = xi.test.world:spawnPlayer({ zone = xi.zone.WEST_RONFAURE, job = xi.job.WAR, level = 99 })
         spawnValaineral(player)
 
-        local lines = sendCommand(player, '!trust abilities kupipi 2')
+        local lines = sendCommand(player, '!trust 2 abilities 2')
         assert(findLine(lines, 'TRUSTERR|ability|'), 'Kupipi unexpectedly exposed a registered ability row')
-        lines = sendCommand(player, '!trust ability kupipi 2 1')
+        lines = sendCommand(player, '!trust 2 ability 2 1')
         assert(findLine(lines, 'TRUSTERR|ability|'), 'Kupipi unexpectedly accepted a job ability override')
     end)
 

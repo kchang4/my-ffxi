@@ -10,14 +10,16 @@ Smart Trusts gives each character a saved profile for Valaineral and Kupipi. The
 
 ## Issue an order
 
+Use `/say !trust list` to look up Trust indexes. The server replies `TRUSTLIST|Valaineral,Kupipi`, so **1 is Valaineral** and **2 is Kupipi**. The addon reads the list when you open it and displays the index beside each name. Indexes start at 1 and new Trusts are appended. Update older macros to put this index immediately after `!trust`. Saved character profiles carry over.
+
 Select an enemy before using Attack or Pull. These examples can go in the in-game macro palette.
 
 | Macro line | Result |
 | --- | --- |
 | `/say !trust attack <t>` | Send your supported Trusts that participate in group attack. You can keep your weapon sheathed, change your cursor, and cast on another target. |
 | `/say !trust stop` | Interrupt the supported Trusts' current orders and call them back to follow you. |
-| `/say !trust valaineral pull <t>` | Send Valaineral alone. He uses his saved opener, returns toward you after gaining enmity, and resumes combat against the pulled enemy. |
-| `/say !trust kupipi pull <t>` | Send Kupipi alone with her saved opener. |
+| `/say !trust 1 pull <t>` | Send Valaineral alone. He uses his saved opener, returns toward you after gaining enmity, and resumes combat against the pulled enemy. |
+| `/say !trust 2 pull <t>` | Send Kupipi alone with her saved opener. |
 
 A pull can start an encounter with an eligible unclaimed enemy. Enemy selection, ownership, claim, distance and line of sight are checked on the server. Stand where you want your puller to return. The monster moves according to its own AI. Stop cancels your Trusts' orders at any point, including the return trip. A fresh attack or pull can start combat again. The normal engagement setting also resumes on your next engagement cycle.
 
@@ -30,6 +32,30 @@ Resummon to apply **Party cures** and **Fight distance**. Valaineral's routine p
 Choose **Edit gambits** for either Trust. Select a **Priority slot**, read or edit its **IF** condition, choose its **THEN** action, and click **Save**. **Load stock row** copies the default into the draft for that priority. Click **Save** to apply it. Switching Trusts in the main window switches the open editor and discards unsaved edits. **Enable or disable stock rules** opens the original rule toggles.
 
 Kupipi supports custom spell rules. Valaineral supports changing the job ability on his stock ability rules. His target, condition and timing appear as read-only fields. Resummon after saving to rebuild combat rules.
+
+## Recreate the server defaults
+
+| Player command | What happens |
+| --- | --- |
+| `!trust 1 stock` | Use all of Valaineral's native priorities, level gates, party cure threshold and spacing. |
+| `!trust 2 stock` | Use all 18 of Kupipi's native priorities, with her original cure thresholds, debuff delays and positioning. |
+| `!trust 2 custom` | Resume Kupipi's previously saved profile, including her choice of stock or personal rule list. |
+| `!trust 1 rules` | List Valaineral's 19 stock priority numbers, names and saved enabled flags. |
+| `!trust 1 template 4` | Read the original Chivalry rule. From level 50, if Valaineral has less than 50% MP **and** at least 1,000 TP, he can use Chivalry. |
+| `!trust 1 restore 4` | Re-enable priority 4 and restore Chivalry as its action in the saved profile. |
+| `!trust 2 restore 16` | Restore Kupipi's Paralyze rule at priority 16. In My rules this replaces the contents of that slot, including its retry delay. |
+
+The editor offers **Use full server stock behavior**, **Use saved behavior**, and **Restore** next to each stock priority. Whole-profile stock mode preserves your edits. Resummon for combat rules and spacing to take effect. When editing a saved profile, the party-cure preset still applies to its built-in list. Restoring a row in Kupipi's personal list copies its original values.
+
+For addon authors, `!trust <index> template <priority>` returns one record in this order:
+
+```text
+TRUSTTPL|trustIndex|priority|minRegistrationLevel|target|condition,value[&condition,value]|reaction,selector,action|extraDelaySeconds
+```
+
+All condition pairs must match for the same candidate target. The reaction and selector identify how to interpret the action, for example a specific job ability, a mob skill, a specific spell or the highest available spell in a family. The minimum level controls when the rule is registered. The server still checks spell availability, recasts and legal targets when acting. Templates are read-only. Use the short `restore` command to replay one at its original priority. Kupipi's `add` and `set` commands use the spell editor's action index, documented below.
+
+Valaineral's Uriel Blade eligibility and weaponskill listener, TP strategy, and shield modifiers run in the Trust script. Kupipi's summon messages and default positioning also remain in her script. Both profiles inherit these behaviors. The editor can therefore recreate stock without asking players to encode script callbacks or stat changes.
 
 ## Build Kupipi's rules
 
@@ -49,13 +75,15 @@ Spell choices and unlock levels come from Kupipi's assigned LSB spell list. The 
 
 ### Kupipi's rule command parameters
 
+In `!trust 2 add`, **2** identifies Kupipi as the Trust that runs the rule. The **target** field inside the rule tells her whom to check. A typed command uses the supplied Trust index regardless of the editor's current selection.
+
 The editor fills in these numbers when you click **Save**. A macro or direct chat command takes the fields in this order.
 
 ```text
-/say !trust book add <slot> <target> <condition> <value> <action> <delay>
+/say !trust 2 add <slot> <target> <condition> <value> <action> <delay>
 ```
 
-For example, `/say !trust book add 1 1 1 60 2 0` means “At priority 1, if a party member has less than 60% HP, cast the highest available Cure.”
+For example, `/say !trust 2 add 1 1 1 60 2 0` means “At priority 1, if a party member has less than 60% HP, cast the highest available Cure.”
 
 | Position | Field | Example | What to enter |
 | --- | --- | --- | --- |
@@ -66,13 +94,13 @@ For example, `/say !trust book add 1 1 1 60 2 0` means “At priority 1, if a pa
 | 5 | THEN action | `2` | The editor's action ID. Here it means **Highest available Cure**. Choose `1` for **Cure I** specifically. |
 | 6 | Extra delay in seconds | `0` | How long this rule waits after its action executes before it can run again. Valid choices are `0`, `15`, `30`, `60`, `120`, and `300`. Zero adds no wait. The spell's own recast still applies. |
 
-**Finding IDs.** Open `/smarttrusts`, select **Kupipi → Edit gambits**, and look for the number in square brackets beside a target, condition, status, or action. Each field has its own set of IDs. For direct-command lookup, `/say !trust book open 1 1` requests catalog page 1 for slot 1. A reply such as `KUPPAGE|2` points to the next page. Change the final number to `2` to read it.
+**Finding IDs.** Open `/smarttrusts`, select **Kupipi → Edit gambits**, and look for the number in square brackets beside a target, condition, status, or action. Each field has its own set of IDs. For direct-command lookup, `/say !trust 2 open 1 1` requests catalog page 1 for slot 1. A reply such as `KUPPAGE|2` points to the next page. Change the final number to `2` to read it.
 
-**Typing the example by hand.** First select **My rules**, or send `/say !trust book mode 1 custom`. This switches Kupipi to your personal list. The `1` selects the slot shown in the reply. Send the example **add** command, then use `/say !trust book show 1` to read it back. The last field of the reply is your saved rule, `1,1,60,2,0` (target, condition, value, action, delay). To edit that rule later, `book set` takes the same six parameters as `book add`. Resummon Kupipi to apply the saved list.
+**Typing the example by hand.** With **Use saved behavior** active, select **My rules**, or send `/say !trust 2 mode 1 custom`. This switches Kupipi to your personal list. The `1` selects the slot shown in the reply. Send the example **add** command, then use `/say !trust 2 row 1` to read it back. The last field of the reply is your saved rule, `1,1,60,2,0` (target, condition, value, action, delay). To edit that rule later, `!trust 2 set` takes the same six parameters as `!trust 2 add`. Resummon Kupipi to apply the saved list.
 
 ## Choose a job ability for Valaineral
 
-Select one of his job ability rules. The editor shows the existing condition and the actions his server script grants. The stock level requirements are Provoke at 5, Sentinel at 30, Chivalry and Defender at 50, Rampart at 62, Majesty at 70, and Fealty and Divine Emblem at 75.
+Use index 1 for Valaineral. For example, `/say !trust 1 abilities 2` lists his options for priority 2. Select one of his job ability rules. The editor shows the existing condition and the actions his server script grants. The stock level requirements are Provoke at 5, Sentinel at 30, Chivalry and Defender at 50, Rampart at 62, Majesty at 70, and Fealty and Divine Emblem at 75.
 
 Both the rule and the replacement ability must be unlocked. The server reads the summoned Trust's level, or the character's effective main level when planning without Valaineral summoned. For example, a level 30 Valaineral can use Sentinel in his Provoke row. If you subsequently summon him at level 20, that saved replacement stays in your profile and the row is skipped. Restore the stock choice to return the row to Provoke. Kupipi's script grants her no job abilities.
 

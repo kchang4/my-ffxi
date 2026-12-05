@@ -56,6 +56,10 @@ xi.smartTrusts.isEnabled = function()
     return xi.settings.main.ENABLE_SMART_TRUSTS == 1
 end
 
+xi.smartTrusts.usesStock = function(player, name)
+    return not xi.smartTrusts.isEnabled() or player:getCharVar('SmartTrustStock_' .. name) == 1
+end
+
 xi.smartTrusts.getProfile = function(player, trustName)
     local trust = trustProfiles[trustName]
     if not trust then
@@ -70,7 +74,7 @@ xi.smartTrusts.getProfile = function(player, trustName)
         distance = profileOptions.distance[1],
     }
 
-    if not xi.smartTrusts.isEnabled() then
+    if xi.smartTrusts.usesStock(player, trustName) then
         return profile
     end
 

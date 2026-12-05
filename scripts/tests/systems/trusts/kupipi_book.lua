@@ -107,11 +107,11 @@ local function findKupipi(player)
 end
 
 local function readBook(player, slot)
-    return parseBook(sendCommand(player, string.format('!trust book show %d', slot)), slot)
+    return parseBook(sendCommand(player, string.format('!trust 2 row %d', slot)), slot)
 end
 
 local function setRule(player, slot, tuple)
-    return sendCommand(player, string.format('!trust book set %d %d %d %d %d %d', slot, unpack(tuple)))
+    return sendCommand(player, string.format('!trust 2 set %d %d %d %d %d %d', slot, unpack(tuple)))
 end
 
 local function getCatalog(player, slot)
@@ -124,7 +124,7 @@ local function getCatalog(player, slot)
     while true do
         pageCount = pageCount + 1
         assert(pageCount <= 100, 'catalog pagination did not terminate')
-        local lines = sendCommand(player, string.format('!trust book open %d %d', slot, page))
+        local lines = sendCommand(player, string.format('!trust 2 open %d %d', slot, page))
         local rowCount = 0
         for _, line in ipairs(lines) do
             local kind, id, name, detail, extra = line:match('^KUPCAT|([^|]+)|(%d+)|([^|]*)|([^|]*)|([^|]*)$')
@@ -174,6 +174,92 @@ describe('Kupipi rule book', function()
         xi.test.world:skipTime(1)
         kupipi = findKupipi(owner)
         assert(kupipi, 'precondition: Kupipi was summoned')
+    end)
+
+    it('uses the published Trust index for every personal rule command', function()
+        assert(findLine(sendCommand(owner, '!trust list'), 'TRUSTLIST|Valaineral,Kupipi'))
+        sendCommand(owner, '!trust 2 mode 1 custom')
+        local saved = sendCommand(owner, '!trust 2 add 1 1 1 60 2 0')
+        assert(parseBook(saved, 1).custom == '1,1,60,2,0')
+        for _, token in ipairs({ 'valaineral', 'kupipi', '910', '0', '3', '02', 'book' }) do
+            assert(findLine(sendCommand(owner, '!trust ' .. token .. ' clear 1'), 'TRUSTERR|trust|'))
+        end
+
+        assert(findLine(sendCommand(owner, '!trust 1 clear 1'), 'TRUSTERR|book|'))
+        assert(readBook(owner, 1).custom == '1,1,60,2,0')
+    end)
+
+    it('rebuilds both stock lists from indexed rows and preserves personal choices in stock mode', function()
+        sendCommand(owner, '!trust 2 mode 1 custom')
+        sendCommand(owner, '!trust 2 add 1 1 1 60 2 0')
+        sendCommand(owner, '!trust 2 config off job late ranged')
+        sendCommand(owner, '!trust 1 config off job early ranged')
+        sendCommand(owner, '!trust 1 rule 1 off')
+        sendCommand(owner, '!trust 1 ability 4 1')
+
+        for index, name in ipairs({ 'valaineral', 'kupipi' }) do
+            local count = index == 1 and 19 or 18
+            local command = string.format('!trust %d ', index)
+            local prefix = string.format('TRUSTCFG|%d|', index)
+            assert(findLine(sendCommand(owner, command .. 'stock'), prefix .. 'on|melee|default|default|stock'))
+            local templates = {}
+            for slot = 1, count do
+                local reply = findLine(sendCommand(owner, command .. 'template ' .. slot), string.format('TRUSTTPL|%d|%d|', index, slot))
+                assert(reply, string.format('missing template %s %d', name, slot))
+                local level, native = reply:match('^TRUSTTPL|%d+|%d+|(%d+)|(.+)$')
+                templates[slot] = { level = tonumber(level), native = native }
+            end
+
+            assert(findLine(sendCommand(owner, command .. 'restore 0'), 'TRUSTERR|syntax|'))
+            assert(findLine(sendCommand(owner, command .. 'template ' .. (count + 1)), 'TRUSTERR|syntax|'))
+            for _, level in ipairs({ 1, 5, 29, 30, 49, 50, 61, 62, 69, 70, 74, 75, 99 }) do
+                local expected = {}
+                for _, row in ipairs(templates) do
+                    if level >= row.level then
+                        table.insert(expected, row.native)
+                    end
+                end
+
+                local actual = {}
+                local mob =
+                {
+                    getMainLvl = function()
+                        return level
+                    end,
+
+                    getMaster = function()
+                        return owner
+                    end,
+
+                    addGambit = function(_, target, predicate, action, delay)
+                        local conditions = {}
+                        for _, pair in ipairs(type(predicate[1]) == 'table' and predicate or { predicate }) do
+                            table.insert(conditions, table.concat(pair, ','))
+                        end
+
+                        table.insert(actual, string.format('%d|%s|%s|%d', target, table.concat(conditions, '&'), table.concat(action, ','), delay or 0))
+                    end,
+                }
+                require('scripts/globals/' .. name .. '_gambits').register(mob, xi.smartTrusts.getProfile(owner, name))
+                assert(table.concat(expected, '/') == table.concat(actual, '/'), string.format('%s level %d replay differed', name, level))
+            end
+
+            assert(findLine(sendCommand(owner, command .. 'custom'), prefix .. 'off|job|'))
+        end
+
+        assert(readBook(owner, 1).custom == '1,1,60,2,0')
+        assert(owner:getCharVar('SmartTrustAbility_valaineral_4') == 1)
+        assert(owner:getCharVar('SmartTrustRules_valaineral') == 1)
+        assert(findLine(sendCommand(owner, '!trust 1 restore 4'), 'TRUSTRULES|1|19|4,1,Chivalry'))
+        assert(owner:getCharVar('SmartTrustAbility_valaineral_4') == 0)
+        assert(owner:getCharVar('SmartTrustRules_valaineral') == 1)
+        for slot = 1, 18 do
+            sendCommand(owner, '!trust 2 restore ' .. slot)
+        end
+
+        assert(readBook(owner, 1).custom == '1,1,25,2,0')
+        assert(readBook(owner, 4).custom == '1,1,75,2,0')
+        assert(readBook(owner, 18).custom == readBook(owner, 18).stock)
     end)
 
     it('keeps all 18 stock rules semantically aligned with the legacy Kupipi behavior', function()
@@ -392,7 +478,7 @@ describe('Kupipi rule book', function()
         local tuple = { ai.t.TARGET, ai.c.ALWAYS, 0, 60, 15 }
         local setLines = setRule(owner, 1, tuple)
         assert(not findLine(setLines, 'TRUSTERR|'), 'the extra Banish tuple was rejected')
-        sendCommand(owner, '!trust book mode 1 custom')
+        sendCommand(owner, '!trust 2 mode 1 custom')
         assertTuple(parseTuple(readBook(owner, 1).custom), tuple, 'saved Banish tuple')
 
         local mob = owner.entities:moveTo('Wild_Rabbit')
@@ -454,7 +540,7 @@ describe('Kupipi rule book', function()
         assertTuple(parseTuple(saved.stock), parseTuple(initial.stock), 'stock tuple after custom save')
         assertTuple(parseTuple(saved.custom), custom, 'custom tuple after save')
 
-        local modeLines = sendCommand(owner, '!trust book mode 1 custom')
+        local modeLines = sendCommand(owner, '!trust 2 mode 1 custom')
         assert(not findLine(modeLines, 'TRUSTERR|'), 'custom mode was rejected')
         assert(readBook(owner, 1).mode == 'custom', 'custom mode was not saved')
 
@@ -470,12 +556,12 @@ describe('Kupipi rule book', function()
         assert(reloaded.mode == 'custom', 'custom mode did not survive a trust reload')
         assertTuple(parseTuple(reloaded.custom), custom, 'custom tuple after trust reload')
 
-        local clearLines = sendCommand(owner, '!trust book clear 1')
+        local clearLines = sendCommand(owner, '!trust 2 clear 1')
         assert(not findLine(clearLines, 'TRUSTERR|'), 'clear rejected the slot')
         assert(readBook(owner, 1).custom == '-', 'cleared slot was not blank')
 
         setRule(owner, 1, custom)
-        sendCommand(owner, '!trust book mode 1 default')
+        sendCommand(owner, '!trust 2 mode 1 default')
         local restored = readBook(owner, 1)
         assert(restored.mode == 'default', 'default mode was not restored')
         assertTuple(parseTuple(restored.custom), custom, 'custom tuple after restoring stock mode')
@@ -488,9 +574,9 @@ describe('Kupipi rule book', function()
         local strangerRule = { ai.t.PARTY, ai.c.HPP_LT, 47, 2, 120 }
 
         setRule(owner, 1, ownerRule)
-        sendCommand(owner, '!trust book mode 1 custom')
+        sendCommand(owner, '!trust 2 mode 1 custom')
         setRule(stranger, 1, strangerRule)
-        sendCommand(stranger, '!trust book mode 1 custom')
+        sendCommand(stranger, '!trust 2 mode 1 custom')
 
         local ownerBook = readBook(owner, 1)
         local strangerBook = readBook(stranger, 1)
@@ -527,22 +613,22 @@ describe('Kupipi rule book', function()
         local a = '1 1 48 2 0'
         local b = '1 1 72 2 0'
         local expected = '1,1,72,2,0'
-        assert(findLine(sendCommand(owner, '!trust book add 19 ' .. a), 'TRUSTERR|book|'))
-        sendCommand(owner, '!trust book mode 1 custom')
-        assert(parseBook(sendCommand(owner, '!trust book add 19 ' .. a), 19).custom == '1,1,48,2,0')
-        assert(parseBook(sendCommand(owner, '!trust book add 32 ' .. b), 32).custom == expected)
-        assert(findLine(sendCommand(owner, '!trust book add 19 ' .. b), 'TRUSTERR|book|'))
-        assert(findLine(sendCommand(owner, '!trust book add 33 ' .. b), 'TRUSTERR|book|'))
-        assert(findLine(sendCommand(owner, '!trust book add 20 2 1 72 2 0'), 'TRUSTERR|book|'))
-        assert(findLine(sendCommand(owner, '!trust book move 32 19 1,1,20,2,0'), 'TRUSTERR|book|'))
-        assert(findLine(sendCommand(owner, '!trust book move 32 31 ' .. expected), 'TRUSTERR|book|'))
-        assert(findLine(sendCommand(owner, '!trust book copy 1'), 'TRUSTERR|book|'))
-        sendCommand(owner, '!trust book add 21 ' .. a)
-        assert(findLine(sendCommand(owner, '!trust book move 32 19 ' .. expected), 'TRUSTERR|book|'))
-        sendCommand(owner, '!trust book clear 21')
-        assert(parseBook(sendCommand(owner, '!trust book move 32 19 ' .. expected), 19).custom == expected)
+        assert(findLine(sendCommand(owner, '!trust 2 add 19 ' .. a), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust 2 mode 1 custom')
+        assert(parseBook(sendCommand(owner, '!trust 2 add 19 ' .. a), 19).custom == '1,1,48,2,0')
+        assert(parseBook(sendCommand(owner, '!trust 2 add 32 ' .. b), 32).custom == expected)
+        assert(findLine(sendCommand(owner, '!trust 2 add 19 ' .. b), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust 2 add 33 ' .. b), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust 2 add 20 2 1 72 2 0'), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust 2 move 32 19 1,1,20,2,0'), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust 2 move 32 31 ' .. expected), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust 2 copy 1'), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust 2 add 21 ' .. a)
+        assert(findLine(sendCommand(owner, '!trust 2 move 32 19 ' .. expected), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust 2 clear 21')
+        assert(parseBook(sendCommand(owner, '!trust 2 move 32 19 ' .. expected), 19).custom == expected)
         assert(readBook(owner, 32).custom == '1,1,48,2,0')
-        assert(findLine(sendCommand(owner, '!trust book move 32 19 ' .. expected), 'TRUSTERR|book|'))
+        assert(findLine(sendCommand(owner, '!trust 2 move 32 19 ' .. expected), 'TRUSTERR|book|'))
 
         local thresholds = {}
         local mob =
@@ -560,23 +646,23 @@ describe('Kupipi rule book', function()
     end)
 
     it('copies enabled stock rules once and leaves room to append a new rule', function()
-        sendCommand(owner, '!trust rule kupipi 1 off')
-        sendCommand(owner, '!trust book mode 1 custom')
-        local lines = sendCommand(owner, '!trust book copy 1')
+        sendCommand(owner, '!trust 2 rule 1 off')
+        sendCommand(owner, '!trust 2 mode 1 custom')
+        local lines = sendCommand(owner, '!trust 2 copy 1')
         assert(findLine(lines, 'KUPINDEX|1|'))
         assert(readBook(owner, 1).custom == '-')
         assert(readBook(owner, 4).custom == readBook(owner, 4).stock)
         assert(readBook(owner, 18).custom == readBook(owner, 18).stock)
-        assert(parseBook(sendCommand(owner, '!trust book add 19 1 1 80 2 0'), 19).custom == '1,1,80,2,0')
-        assert(findLine(sendCommand(owner, '!trust book copy 1'), 'TRUSTERR|book|'))
-        sendCommand(owner, '!trust book mode 1 default')
+        assert(parseBook(sendCommand(owner, '!trust 2 add 19 1 1 80 2 0'), 19).custom == '1,1,80,2,0')
+        assert(findLine(sendCommand(owner, '!trust 2 copy 1'), 'TRUSTERR|book|'))
+        sendCommand(owner, '!trust 2 mode 1 default')
         assert(readBook(owner, 19).stock == '-')
         assert(readBook(owner, 19).custom == '1,1,80,2,0')
     end)
 
     it('blocks rule book commands when smart Trusts are disabled', function()
         xi.test.world:setSetting('main.ENABLE_SMART_TRUSTS', 0)
-        local lines = sendCommand(owner, '!trust book show 1')
+        local lines = sendCommand(owner, '!trust 2 row 1')
         assert(findLine(lines, 'TRUSTERR|disabled|'), 'disabled server did not return its command error')
     end)
 end)

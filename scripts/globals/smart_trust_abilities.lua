@@ -54,12 +54,30 @@ abilities.getAbilityLevels = function(name)
     return levels
 end
 
+local function optionKey(name, slot)
+    return string.format('SmartTrustAbility_%s_%d', name, slot)
+end
+
+abilities.stockGrant = function(name, slot)
+    local row = rows[name][slot]
+    if row then
+        local grant = manifests[name][row[1]]
+        return grant[1], grant[2]
+    end
+end
+
+abilities.restore = function(player, name, slot)
+    if rows[name][slot] then
+        player:setCharVar(optionKey(name, slot), 0)
+    end
+end
+
 abilities.forTrust = function(mob, name, addGambit)
     local catalog = manifests[name]
     local stockRows = rows[name]
     local master = mob:getMaster()
     local level = mob:getMainLvl()
-    local enabled = xi.settings.main.ENABLE_SMART_TRUSTS == 1
+    local enabled = not xi.smartTrusts.usesStock(master, name)
 
     return function(slot, target, conditions, action, ...)
         local row = stockRows[slot]
@@ -70,7 +88,7 @@ abilities.forTrust = function(mob, name, addGambit)
 
             local option = 0
             if enabled then
-                option = master:getCharVar(string.format('SmartTrustAbility_%s_%d', name, slot))
+                option = master:getCharVar(optionKey(name, slot))
             end
 
             local grant = catalog[option ~= 0 and option or row[1]]
@@ -87,7 +105,7 @@ abilities.forTrust = function(mob, name, addGambit)
     end
 end
 
-abilities.command = function(player, name, slot, option)
+abilities.command = function(player, name, trustIndex, slot, option)
     local index = tonumber(slot)
     local catalog = manifests[name]
     local row = rows[name] and rows[name][index]
@@ -111,7 +129,7 @@ abilities.command = function(player, name, slot, option)
         end
     end
 
-    local key = string.format('SmartTrustAbility_%s_%d', name, index)
+    local key = optionKey(name, index)
     if option ~= nil then
         local choice = tonumber(option)
         if not choice or (choice ~= 0 and not catalog[choice]) then
@@ -132,12 +150,12 @@ abilities.command = function(player, name, slot, option)
 
     for id, entry in ipairs(catalog) do
         player:printToPlayer(
-            string.format('KJALIST|%s|%d|%d|%d|%s', name, index, id, entry[2], entry[3]),
+            string.format('KJALIST|%d|%d|%d|%d|%s', trustIndex, index, id, entry[2], entry[3]),
             xi.msg.channel.SYSTEM_3)
     end
 
     player:printToPlayer(
-        string.format('KJA|%s|%d|%d|%d|%d|%s', name, index, level, player:getCharVar(key), row[1], row[2]),
+        string.format('KJA|%d|%d|%d|%d|%d|%s', trustIndex, index, level, player:getCharVar(key), row[1], row[2]),
         xi.msg.channel.SYSTEM_3)
 end
 

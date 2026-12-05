@@ -13,16 +13,26 @@ commandObj.cmdprops =
     parameters = 's',
 }
 
-local supportedTrustsById =
+-- Public one-based indexes are used in player macros. Append new Trusts at the end.
+local roster =
 {
-    [xi.magic.spell.VALAINERAL] = 'valaineral',
-    [xi.magic.spell.KUPIPI]     = 'kupipi',
+    { name = 'Valaineral', spell = xi.magic.spell.VALAINERAL },
+    { name = 'Kupipi', spell = xi.magic.spell.KUPIPI },
 }
 
-local trustDisplayNames =
+local supportedTrustsById = {}
+local labels = {}
+for index, entry in ipairs(roster) do
+    supportedTrustsById[entry.spell] = entry
+    labels[index] = entry.name
+end
+
+-- The position of each name is its command index.
+local rosterReply = 'TRUSTLIST|' .. table.concat(labels, ',')
+local bookOperations =
 {
-    valaineral = 'Valaineral',
-    kupipi     = 'Kupipi',
+    open = 'open', row = 'show', add = 'add', set = 'set', clear = 'clear',
+    mode = 'mode', move = 'move', copy = 'copy',
 }
 
 local function sendError(player, code, detail)
@@ -33,15 +43,16 @@ local function sendActionStatus(player, action, detail)
     player:printToPlayer(string.format('TRUSTOK|%s|%s', action, detail), xi.msg.channel.SYSTEM_3)
 end
 
-local function sendProfile(player, trustName)
+local function sendProfile(player, trustName, index)
     local profile = xi.smartTrusts.getProfile(player, trustName)
     if not profile then
-        sendError(player, 'trust', 'Use valaineral or kupipi.')
+        sendError(player, 'trust', 'Use !trust list for available Trusts.')
         return
     end
 
+    local mode = xi.smartTrusts.usesStock(player, trustName) and 'stock' or 'custom'
     player:printToPlayer(
-        string.format('TRUSTCFG|%s|%s|%s|%s|%s', trustName, profile.join, profile.pull, profile.cure, profile.distance),
+        string.format('TRUSTCFG|%d|%s|%s|%s|%s|%s', index, profile.join, profile.pull, profile.cure, profile.distance, mode),
         xi.msg.channel.SYSTEM_3)
 end
 
@@ -56,9 +67,9 @@ local function getOwnedTrusts(player)
             master ~= nil and
             master:getID() == player:getID()
         then
-            local trustName = supportedTrustsById[member:getTrustID()]
-            if trustName then
-                table.insert(trusts, { entity = member, name = trustName })
+            local entry = supportedTrustsById[member:getTrustID()]
+            if entry then
+                table.insert(trusts, { entity = member, name = entry.name:lower(), displayName = entry.name })
             end
         end
     end
@@ -114,27 +125,14 @@ commandObj.onTrigger = function(player, input)
     end
 
     if type(input) ~= 'string' then
-        sendError(player, 'syntax', 'Use !trust attack <target>, !trust stop, or !trust <name> pull <target>.')
+        sendError(player, 'syntax', 'Use !trust attack <target>, !trust stop, or !trust <index> pull <target>.')
         return
     end
 
     input = string.lower(string.match(input, '^%s*(.-)%s*$'))
 
-    local abilityTrust, abilitySlot = string.match(input, '^abilities%s+(%S+)%s+(%S+)$')
-    if abilityTrust then
-        require('scripts/globals/smart_trust_abilities').command(player, abilityTrust, abilitySlot, nil)
-        return
-    end
-
-    local saveAbilityTrust, saveAbilitySlot, abilityOption = string.match(input, '^ability%s+(%S+)%s+(%S+)%s+(%S+)$')
-    if saveAbilityTrust then
-        require('scripts/globals/smart_trust_abilities').command(player, saveAbilityTrust, saveAbilitySlot, abilityOption)
-        return
-    end
-
-    local bookInput = input:match('^book (.+)$')
-    if bookInput then
-        require('scripts/globals/kupipi_gambits').command(player, bookInput)
+    if input == 'list' then
+        player:printToPlayer(rosterReply, xi.msg.channel.SYSTEM_3)
         return
     end
 
@@ -181,9 +179,9 @@ commandObj.onTrigger = function(player, input)
                 activeCount = activeCount + 1
                 if player:orderTrust(trust.entity, 'attack', target) then
                     attacked = true
-                    table.insert(joinedNames, trustDisplayNames[trust.name])
+                    table.insert(joinedNames, trust.displayName)
                 else
-                    table.insert(rejectedNames, trustDisplayNames[trust.name])
+                    table.insert(rejectedNames, trust.displayName)
                 end
             else
                 table.insert(skipped, trust)
@@ -201,7 +199,7 @@ commandObj.onTrigger = function(player, input)
             if #skipped > 0 then
                 local skippedNames = {}
                 for _, trust in ipairs(skipped) do
-                    table.insert(skippedNames, trustDisplayNames[trust.name])
+                    table.insert(skippedNames, trust.displayName)
                 end
 
                 detail = string.format('%s; %s was skipped and a stop was requested.', detail, table.concat(skippedNames, ' and '))
@@ -219,9 +217,57 @@ commandObj.onTrigger = function(player, input)
         return
     end
 
-    local trustName, requestedTarget = string.match(input, '^(%S+)%s+pull%s+(.+)$')
-    if trustName then
-        requestedTarget = string.match(requestedTarget, '^%s*(.-)%s*$')
+    local token, verb, args = input:match('^(%d+)%s+(%S+)%s*(.*)$')
+    local index = tonumber(token)
+    local entry = roster[index]
+    if not entry or tostring(index) ~= token then
+        sendError(player, 'trust', 'Use !trust list, then !trust <index> <command>.')
+        return
+    end
+
+    local trustName = entry.name:lower()
+    if (verb == 'stock' or verb == 'custom') and args == '' then
+        player:setCharVar('SmartTrustStock_' .. trustName, verb == 'stock' and 1 or 0)
+        sendProfile(player, trustName, index)
+        return
+    end
+
+    if verb == 'template' or verb == 'restore' then
+        local slot = tonumber(args:match('^(%d+)$'))
+        local gambits = trustName == 'kupipi' and require('scripts/globals/kupipi_gambits') or require('scripts/globals/valaineral_gambits')
+        local row = slot and gambits.template(slot)
+        if not row then
+            sendError(player, 'syntax', 'Choose a stock priority from the rules list.')
+            return
+        end
+
+        if verb == 'restore' then
+            if trustName == 'kupipi' then
+                if not gambits.restore(player, slot) then
+                    sendError(player, 'config', 'This stock spell is unavailable in the current server repertoire.')
+                    return
+                end
+            else
+                require('scripts/globals/smart_trust_abilities').restore(player, trustName, slot)
+            end
+
+            require('scripts/globals/smart_trust_rules').command(player, trustName, index, slot, 'on')
+        else
+            local predicates = {}
+            local conditions = type(row[2][1]) == 'table' and row[2] or { row[2] }
+            for _, condition in ipairs(conditions) do
+                table.insert(predicates, table.concat(condition, ','))
+            end
+
+            player:printToPlayer(string.format('TRUSTTPL|%d|%d|%d|%d|%s|%s|%d',
+                index, slot, row[5], row[1], table.concat(predicates, '&'), table.concat(row[3], ','), row[4]), xi.msg.channel.SYSTEM_3)
+        end
+
+        return
+    end
+
+    if verb == 'pull' and args ~= '' then
+        local requestedTarget = args
         local target = getCursorTarget(player, requestedTarget)
         if not target then
             sendError(player, 'target', 'Target a mob and use its selected name or <t>.')
@@ -260,49 +306,59 @@ commandObj.onTrigger = function(player, input)
                 method = 'Slow'
             end
 
-            sendActionStatus(player, 'pull', string.format('%s was ordered to pull using %s.', trustDisplayNames[trustName], method))
+            sendActionStatus(player, 'pull', string.format('%s was ordered to pull using %s.', entry.name, method))
         else
-            sendError(player, 'order', string.format('%s did not accept the pull order.', trustDisplayNames[trustName]))
+            sendError(player, 'order', string.format('%s did not accept the pull order.', entry.name))
         end
 
         return
     end
 
-    local trustToShow = string.match(input, '^show%s+(%S+)$')
-    if trustToShow then
-        sendProfile(player, trustToShow)
+    if verb == 'show' and args == '' then
+        sendProfile(player, trustName, index)
         return
-    end
-
-    local trustNameToSave, join, pull, cure, distance = string.match(input, '^config%s+(%S+)%s+(%S+)%s+(%S+)%s+(%S+)%s+(%S+)$')
-    if trustNameToSave then
-        if not xi.smartTrusts.saveProfile(player, trustNameToSave, join, pull, cure, distance) then
+    elseif verb == 'config' then
+        local join, pull, cure, distance = args:match('^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)$')
+        if not xi.smartTrusts.saveProfile(player, trustName, join, pull, cure, distance) then
             sendError(player, 'config', 'Use join on/off, pull melee/job, cure default/early/late, distance default/melee/ranged.')
             return
         end
 
-        sendProfile(player, trustNameToSave)
+        sendProfile(player, trustName, index)
         return
-    end
-
-    local trustRules = string.match(input, '^rules%s+(%S+)$')
-    if trustRules then
-        require('scripts/globals/smart_trust_rules').command(player, trustRules, nil, nil)
+    elseif verb == 'rules' and args == '' then
+        require('scripts/globals/smart_trust_rules').command(player, trustName, index)
         return
-    end
-
-    local rulesTrust, slot, enabled = string.match(input, '^rule%s+(%S+)%s+(%S+)%s+(%S+)$')
-    if rulesTrust then
-        if enabled ~= 'on' and enabled ~= 'off' then
-            sendError(player, 'syntax', 'Use !trust rule <name> <slot> <on|off>.')
+    elseif verb == 'rule' then
+        local slot, enabled = args:match('^(%d+)%s+(%a+)$')
+        if not slot or (enabled ~= 'on' and enabled ~= 'off') then
+            sendError(player, 'syntax', 'Use !trust <index> rule <slot> <on|off>.')
             return
         end
 
-        require('scripts/globals/smart_trust_rules').command(player, rulesTrust, slot, enabled)
+        require('scripts/globals/smart_trust_rules').command(player, trustName, index, slot, enabled)
+        return
+    elseif verb == 'ability' or verb == 'abilities' then
+        local slot, option
+        if verb == 'ability' then
+            slot, option = args:match('^(%d+)%s+(%d+)$')
+        else
+            slot = args:match('^(%d+)$')
+        end
+
+        require('scripts/globals/smart_trust_abilities').command(player, trustName, index, slot, option)
+        return
+    elseif bookOperations[verb] then
+        if trustName ~= 'kupipi' then
+            sendError(player, 'book', 'This Trust has no editable spell rule book.')
+            return
+        end
+
+        require('scripts/globals/kupipi_gambits').command(player, bookOperations[verb] .. ' ' .. args)
         return
     end
 
-    sendError(player, 'syntax', 'Use !trust show/config/rules/rule/abilities/ability, attack, stop, or <name> pull.')
+    sendError(player, 'syntax', 'Use !trust list, !trust <index> show, !trust attack <t>, or !trust stop.')
 end
 
 return commandObj

@@ -24,7 +24,7 @@ local rules = {}
 -- level checks, registration order, conditions, actions and retry intervals.
 rules.forTrust = function(mob, name)
     local disabled = 0
-    if xi.settings.main.ENABLE_SMART_TRUSTS == 1 then
+    if not xi.smartTrusts.usesStock(mob:getMaster(), name) then
         disabled = mob:getMaster():getCharVar(string.format('SmartTrustRules_%s', name))
     end
 
@@ -35,7 +35,7 @@ rules.forTrust = function(mob, name)
     end
 end
 
-rules.command = function(player, name, slot, enabled)
+rules.command = function(player, name, trustIndex, slot, enabled)
     local catalog = labels[name]
     if not catalog or xi.settings.main.ENABLE_SMART_TRUSTS ~= 1 then
         player:printToPlayer('TRUSTERR|Unknown or disabled Trust.', xi.msg.channel.SYSTEM_3)
@@ -70,7 +70,7 @@ rules.command = function(player, name, slot, enabled)
     end
 
     -- Pack several entries per message within the 150-byte FFXI chat limit.
-    local prefix = string.format('TRUSTRULES|%s|%d', name, #catalog)
+    local prefix = string.format('TRUSTRULES|%d|%d', trustIndex, #catalog)
     local line = prefix
     for i = first, last do
         local active = bit.band(disabled, bit.lshift(1, i - 1)) == 0 and 1 or 0

@@ -7,8 +7,9 @@ require('common')
 local imgui = require('imgui')
 local kupipiEditor = require('kupipi_editor')
 local valaineralAbilities = require('valaineral_abilities')
-local editors = { valaineralAbilities, kupipiEditor }
-local names = { 'valaineral', 'kupipi' }
+local editors = { valaineral = valaineralAbilities, kupipi = kupipiEditor }
+local roster = {}
+local trustChoices = ''
 local selected = { 0 }
 local opened = { false }
 local fields =
@@ -21,26 +22,40 @@ local fields =
 
 local character
 local draft
+local behavior
+local reopenEditor = false
 local gambits
 local pending
 local sentAt
 local status = ''
 
 local function request(operation, slot, active)
-    local name = names[selected[1] + 1]
-    local command = string.format('/say !trust show %s', name)
-    if operation == 'save' then
+    local current = roster[selected[1] + 1]
+    local command = '/say !trust list'
+    if operation ~= 'list' then
+        if not current then
+            return
+        end
+
+        command = string.format('/say !trust %d show', current.index)
+    end
+
+    if operation == 'stock' or operation == 'custom' then
+        command = string.format('/say !trust %d %s', current.index, operation)
+    elseif operation == 'save' then
         local values = {}
         for i, field in ipairs(fields) do
             values[i] = field.values[draft[i][1] + 1]
         end
 
-        command = string.format('/say !trust config %s %s', name, table.concat(values, ' '))
+        command = string.format('/say !trust %d config %s', current.index, table.concat(values, ' '))
     elseif operation == 'rules' then
         gambits = {}
-        command = string.format('/say !trust rules %s', name)
+        command = string.format('/say !trust %d rules', current.index)
+    elseif operation == 'restore' then
+        command = string.format('/say !trust %d restore %d', current.index, slot)
     elseif operation == 'rule' then
-        command = string.format('/say !trust rule %s %d %s', name, slot, active and 'on' or 'off')
+        command = string.format('/say !trust %d rule %d %s', current.index, slot, active and 'on' or 'off')
     end
 
     pending = operation
@@ -69,6 +84,38 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
     end
 
     local message = e.data:sub(24):match('^[^%z]*')
+    local directory = message:match('^TRUSTLIST|(.+)$')
+    if directory and pending == 'list' then
+        local entries, labels, seen = {}, {}, {}
+        local index = 0
+        for display in (directory .. ','):gmatch('(.-),') do
+            index = index + 1
+            local name = display:lower()
+            if name == '' or seen[name] then
+                return
+            end
+
+            seen[name] = true
+            if editors[name] then
+                table.insert(entries, { index = index, name = name, editor = editors[name] })
+                table.insert(labels, string.format('%d - %s', index, display))
+            end
+        end
+
+        roster = entries
+        trustChoices = table.concat(labels, '\0') .. '\0\0'
+        selected[1] = 0
+        pending = nil
+        e.blocked = true
+        if #roster > 0 then
+            request('load')
+        else
+            status = 'The server listed no Trusts supported by this addon.'
+        end
+
+        return
+    end
+
     local kupipiHandled = kupipiEditor.handleMessage(message)
     local abilityHandled = valaineralAbilities.handleMessage(message)
     if kupipiHandled or abilityHandled then
@@ -105,14 +152,15 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
         return
     end
 
-    if not pending then
+    local current = roster[selected[1] + 1]
+    if not pending or not current then
         return
     end
 
-    if pending == 'rules' or pending == 'rule' then
-        local name, count, entries = message:match('^TRUSTRULES|(%a+)|(%d+)(|.+)$')
+    if pending == 'rules' or pending == 'rule' or pending == 'restore' then
+        local index, count, entries = message:match('^TRUSTRULES|(%d+)|(%d+)(|.+)$')
         count = tonumber(count)
-        if name ~= names[selected[1] + 1] or not count or count < 1 or count > 31 then
+        if tonumber(index) ~= current.index or not count or count < 1 or count > 31 then
             return
         end
 
@@ -130,13 +178,13 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
             end
         end
 
-        status = pending == 'rule' and 'Gambit saved. Takes effect on next summon.' or 'Gambits in evaluation order.'
+        status = pending ~= 'rules' and 'Gambit saved. Takes effect on next summon.' or 'Gambits in evaluation order.'
         pending = nil
         return
     end
 
-    local name, join, pull, cure, distance = message:match('^TRUSTCFG|(%a+)|(%a+)|(%a+)|(%a+)|(%a+)$')
-    if name ~= names[selected[1] + 1] then
+    local index, join, pull, cure, distance, mode = message:match('^TRUSTCFG|(%d+)|(%a+)|(%a+)|(%a+)|(%a+)|(%a+)$')
+    if tonumber(index) ~= current.index then
         return
     end
 
@@ -155,6 +203,19 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
         end
     end
 
+    if mode ~= 'stock' and mode ~= 'custom' then
+        return
+    end
+
+    if mode == 'stock' then
+        current.editor.closeWindow()
+    elseif reopenEditor then
+        current.editor.openWindow(current.index)
+    end
+
+    reopenEditor = false
+
+    behavior = mode
     draft = resolved
     status = pending == 'save' and 'Saved. Resummon for cure and distance changes.' or 'Loaded from server.'
     pending = nil
@@ -180,20 +241,25 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
     local playerName = party:GetMemberName(0) or ''
     local zone = party:GetMemberZone(0) or 0
     local loggedIn = player:GetLoginStatus() == 2 and playerId ~= 0 and playerName ~= ''
-    kupipiEditor.setContext(playerId, playerName, zone, loggedIn)
-    valaineralAbilities.setContext(playerId, playerName, zone, loggedIn)
 
-    local characterKey = string.format('%d:%s', playerId, playerName)
+    local characterKey = string.format('%d:%s:%d:%s', playerId, playerName, zone, tostring(loggedIn))
     if character ~= characterKey then
         character = characterKey
+        roster = {}
+        reopenEditor = false
+        kupipiEditor.closeWindow()
+        valaineralAbilities.closeWindow()
         draft = nil
         gambits = nil
         pending = nil
         status = 'Log in to load your Trust profiles.'
         if loggedIn then
-            request('load')
+            request('list')
         end
     end
+
+    kupipiEditor.setContext(playerId, playerName, zone, loggedIn)
+    valaineralAbilities.setContext(playerId, playerName, zone, loggedIn)
 
     if pending and ashita.time.get_tick64() - sentAt >= 8000 then
         pending = nil
@@ -203,24 +269,38 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
     end
 
     if imgui.Begin('Smart Trusts', opened, ImGuiWindowFlags_AlwaysAutoResize) then
-        if loggedIn then
-            if not pending and imgui.Combo('Trust', selected, 'Valaineral\0Kupipi\0\0') then
-                local wasEditing = kupipiEditor.isOpen() or valaineralAbilities.isOpen()
+        local current = roster[selected[1] + 1]
+        if loggedIn and current then
+            if not pending and imgui.Combo('Trust', selected, trustChoices) then
+                current = roster[selected[1] + 1]
+                reopenEditor = kupipiEditor.isOpen() or valaineralAbilities.isOpen()
                 kupipiEditor.closeWindow()
                 valaineralAbilities.closeWindow()
                 draft = nil
                 gambits = nil
                 request('load')
-                if wasEditing then
-                    editors[selected[1] + 1].openWindow()
-                end
             end
 
             if draft and not pending then
+                if behavior == 'stock' then
+                    imgui.TextWrapped('Server stock behavior. Resummon to apply combat changes.')
+                    if imgui.Button('Use saved behavior') then
+                        request('custom')
+                    end
+                else
+                    if imgui.Button('Use full server stock behavior') then
+                        current.editor.closeWindow()
+                        gambits = nil
+                        request('stock')
+                    end
+                end
+            end
+
+            if draft and not pending and behavior == 'custom' then
                 for i, field in ipairs(fields) do
                     local choices = field.choices
                     if not choices then
-                        choices = selected[1] == 0 and 'Melee\0Provoke\0\0' or 'Melee\0Slow\0\0'
+                        choices = current.name == 'valaineral' and 'Melee\0Provoke\0\0' or 'Melee\0Slow\0\0'
                     end
 
                     if imgui.Combo(field.label, draft[i], choices) then
@@ -243,7 +323,8 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
 
             if draft and not pending then
                 if not gambits then
-                    if imgui.Button('Enable or disable stock rules') then
+                    local label = behavior == 'stock' and 'View stock priorities' or 'Enable or disable stock rules'
+                    if imgui.Button(label) then
                         request('rules')
                     end
                 else
@@ -252,10 +333,21 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
                     else
                         imgui.BeginChild('Gambit list', { 300, 190 }, true)
                         for i, rule in ipairs(gambits) do
-                            local active = { rule.active }
-                            if imgui.Checkbox(rule.label, active) then
-                                request('rule', i, active[1])
-                                break
+                            if behavior == 'stock' then
+                                imgui.Text(string.format('%d. %s', i, rule.label))
+                            else
+                                local active = { rule.active }
+                                if imgui.Checkbox(rule.label, active) then
+                                    request('rule', i, active[1])
+                                    break
+                                end
+
+                                imgui.SameLine()
+                                if imgui.SmallButton(string.format('Restore##stock%d', i)) then
+                                    current.editor.closeWindow()
+                                    request('restore', i)
+                                    break
+                                end
                             end
                         end
 
@@ -264,9 +356,12 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
                 end
             end
 
-            local editor = editors[selected[1] + 1]
-            if not pending and not editor.isOpen() and imgui.Button('Edit gambits') then
-                editor.openWindow()
+            local editor = current.editor
+            if
+                draft and behavior == 'custom' and not pending and
+                not editor.isOpen() and imgui.Button('Edit gambits')
+            then
+                editor.openWindow(current.index)
             end
 
             imgui.Separator()
@@ -279,19 +374,23 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
                 AshitaCore:GetChatManager():QueueCommand(1, '/say !trust stop')
             end
 
-            if imgui.Button(string.format('Pull with %s', names[selected[1] + 1])) then
-                AshitaCore:GetChatManager():QueueCommand(1, string.format('/say !trust %s pull <t>', names[selected[1] + 1]))
+            if imgui.Button(string.format('Pull with %s', current.name)) then
+                AshitaCore:GetChatManager():QueueCommand(1, string.format('/say !trust %d pull <t>', current.index))
             end
+        elseif loggedIn and not pending and imgui.Button('Refresh Trust list') then
+            request('list')
         end
 
         imgui.TextUnformatted(status)
     end
 
     imgui.End()
-    local editor = editors[selected[1] + 1]
-    if opened[1] then
-        editor.render()
-    elseif editor.isOpen() then
-        editor.closeWindow()
+    local current = roster[selected[1] + 1]
+    if current then
+        if opened[1] then
+            current.editor.render()
+        elseif current.editor.isOpen() then
+            current.editor.closeWindow()
+        end
     end
 end)
