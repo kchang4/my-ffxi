@@ -105,6 +105,16 @@ private:
     auto DoNonCombatTick(timer::time_point tick) -> Task<void>;
     void Declump(const CCharEntity* PMaster, const CBattleEntity* PTarget) const;
     void PathOutToDistance(const CBattleEntity* PTarget, float amount);
+    void PositionOnFlank(CBattleEntity* PTarget);
+
+    EntityId          m_FlankTarget;
+    bool              m_FlankSettled     = false;
+    uint8             m_FlankFacing      = 0;
+    uint8             m_FlankProbeOffset = 0;
+    timer::time_point m_FlankTurnTime{};
+    timer::time_point m_LastFlankPlanTime{};
+    bool              m_UrgentPositionEpisode = false;
+    timer::time_point m_UrgentPositionUntil{};
 
     timer::time_point m_LastRepositionTime;
     uint8             m_failedRepositionAttempts;

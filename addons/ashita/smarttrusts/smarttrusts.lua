@@ -7,6 +7,7 @@ require('common')
 local imgui = require('imgui')
 local kupipiEditor = require('kupipi_editor')
 local valaineralAbilities = require('valaineral_abilities')
+local positionEditor = require('position_editor')
 local editors = { valaineral = valaineralAbilities, kupipi = kupipiEditor }
 local roster = {}
 local trustChoices = ''
@@ -17,7 +18,6 @@ local fields =
     { label = 'Group attack', values = { 'on', 'off' }, choices = 'Join\0Skip\0\0' },
     { label = 'Pull opener', values = { 'melee', 'job' } },
     { label = 'Party cures', values = { 'default', 'early', 'late' }, choices = 'Default\0Earlier\0Later\0\0' },
-    { label = 'Fight distance', values = { 'default', 'melee', 'ranged' }, choices = 'Default\0Melee\0Ranged\0\0' },
 }
 
 local character
@@ -30,6 +30,13 @@ local sentAt
 local status = ''
 
 local function request(operation, slot, active)
+    if
+        operation == 'load' or operation == 'list' or
+        operation == 'stock' or operation == 'custom'
+    then
+        positionEditor.close()
+    end
+
     local current = roster[selected[1] + 1]
     local command = '/say !trust list'
     if operation ~= 'list' then
@@ -71,6 +78,7 @@ ashita.events.register('command', 'smarttrusts_command', function(e)
         if not opened[1] then
             kupipiEditor.closeWindow()
             valaineralAbilities.closeWindow()
+            positionEditor.close()
         end
 
         character = nil
@@ -113,6 +121,11 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
             status = 'The server listed no Trusts supported by this addon.'
         end
 
+        return
+    end
+
+    if positionEditor.handleMessage(message) then
+        e.blocked = true
         return
     end
 
@@ -217,7 +230,7 @@ ashita.events.register('packet_in', 'smarttrusts_response', function(e)
 
     behavior = mode
     draft = resolved
-    status = pending == 'save' and 'Saved. Resummon for cure and distance changes.' or 'Loaded from server.'
+    status = pending == 'save' and 'Saved. Resummon for cure changes.' or 'Loaded from server.'
     pending = nil
     e.blocked = true
 end)
@@ -354,6 +367,10 @@ ashita.events.register('d3d_present', 'smarttrusts_window', function()
                         imgui.EndChild()
                     end
                 end
+            end
+
+            if draft and not pending then
+                positionEditor.render(current.index, behavior == 'stock')
             end
 
             local editor = current.editor

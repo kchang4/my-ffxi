@@ -232,6 +232,11 @@ commandObj.onTrigger = function(player, input)
         return
     end
 
+    if verb == 'position' then
+        require('scripts/globals/smart_trust_positions').command(player, trustName, index, args)
+        return
+    end
+
     if verb == 'template' or verb == 'restore' then
         local slot = tonumber(args:match('^(%d+)$'))
         local gambits = trustName == 'kupipi' and require('scripts/globals/kupipi_gambits') or require('scripts/globals/valaineral_gambits')
@@ -319,6 +324,10 @@ commandObj.onTrigger = function(player, input)
         return
     elseif verb == 'config' then
         local join, pull, cure, distance = args:match('^(%S+)%s+(%S+)%s+(%S+)%s+(%S+)$')
+        if not join then
+            join, pull, cure = args:match('^(%S+)%s+(%S+)%s+(%S+)$')
+        end
+
         if not xi.smartTrusts.saveProfile(player, trustName, join, pull, cure, distance) then
             sendError(player, 'config', 'Use join on/off, pull melee/job, cure default/early/late, distance default/melee/ranged.')
             return

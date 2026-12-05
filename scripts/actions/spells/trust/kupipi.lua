@@ -37,7 +37,7 @@ spellObject.onMobSpawn = function(mob)
     gambits.register(mob, profile)
 
     mob:setMobMod(xi.mobMod.TRUST_DISTANCE, xi.trust.movementType.NO_MOVE)
-    xi.smartTrusts.applyDistance(mob, profile)
+    xi.smartTrusts.applyDistance(mob, profile, 'kupipi')
 end
 
 spellObject.onMobDespawn = function(mob)

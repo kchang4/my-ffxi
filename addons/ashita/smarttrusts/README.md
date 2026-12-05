@@ -27,11 +27,50 @@ A pull can start an encounter with an eligible unclaimed enemy. Enemy selection,
 
 Select a Trust in the editor to read that character's saved values. **Group attack** controls participation in the attack command. **Pull opener** offers melee for either Trust, Provoke for Valaineral (level 5), and Slow for Kupipi (level 13). Job openers require the action to be available. Click **Save profile** to apply participation and opener choices to the next order.
 
-Resummon to apply **Party cures** and **Fight distance**. Valaineral's routine party cure triggers below 50% HP by default, 70% for Earlier, or 25% for Later. Kupipi's corresponding thresholds are 75%, 90%, and 50%. Her separate emergency cure rule triggers below 25%. Ranged spacing uses the server's existing six-yalm positioning behavior.
+Resummon to apply **Party cures** and **Combat positioning**. Valaineral's routine party cure triggers below 50% HP by default, 70% for Earlier, or 25% for Later. Kupipi's corresponding thresholds are 75%, 90%, and 50%. Her separate emergency cure rule triggers below 25%. Ranged spacing uses the server's existing six-yalm positioning behavior.
 
 Choose **Edit gambits** for either Trust. Select a **Priority slot**, read or edit its **IF** condition, choose its **THEN** action, and click **Save**. **Load stock row** copies the default into the draft for that priority. Click **Save** to apply it. Switching Trusts in the main window switches the open editor and discards unsaved edits. **Enable or disable stock rules** opens the original rule toggles.
 
 Kupipi supports custom spell rules. Valaineral supports changing the job ability on his stock ability rules. His target, condition and timing appear as read-only fields. Resummon after saving to rebuild combat rules.
+
+## Combat positioning
+
+Open **Combat positioning** for the selected Trust. Choose a preset to apply its defaults, or edit individual fields and click **Save positioning**. The panel lists your overrides and offers a reset for each one. **Build from blank fields** lets you enter a complete profile. **Export saved positioning** prints two executable chat commands. The first selects the base for future resets. The second specifies every field, so it can reproduce the movement even from a different starting profile.
+
+| Command inside `/say` | Result |
+| --- | --- |
+| `!trust 2 position flank` | Give Kupipi the flank-healer preset. |
+| `!trust 2 position set side left buffer 3` | Prefer the enemy's left side and aim to keep allies within 12 yalms. |
+| `!trust 2 position reset side` | Restore the preset's side preference and keep the other edits. |
+| `!trust 2 position show` | Read the selected preset, changed-field mask and all eight effective values. |
+| `!trust 2 position export` | Print the saved preset and a complete, editable `set` command. Prefix each line with `/say` in an FFXI macro. |
+| `!trust 2 position stock` | Restore only Kupipi's original combat positioning. |
+| `!trust 1 position ranged` | Set Valaineral to fight on the native six-yalm ring. |
+
+For example, these are the fields for Kupipi's original positioning:
+
+```text
+!trust 2 position set trigger leash leash 15 place ring side auto range 9 buffer 2 spread urgent blocked hold
+```
+
+Here `trigger leash leash 15` means check both the summoner and enemy against a 15-yalm leash. At exactly 15 yalms the Trust stays under the leash. If either distance exceeds it, seek a point on the nine-yalm ring using native movement. Valaineral's stock fields instead use `trigger engaged place melee`. A ring uses a numeric enemy distance.
+
+| Field | Allowed values | Meaning |
+| --- | --- | --- |
+| `trigger` | `engaged`, `leash` | Reposition in combat or only when the leash is exceeded. |
+| `leash` | `9`, `12`, `15`, `18` | Distance to the summoner or enemy in yalms when using the leash. |
+| `place` | `melee`, `ring`, `flank` | Native melee, a ring around the enemy, or Kupipi's healing flank. |
+| `side` | `auto`, `left`, `right` | Preferred flank relative to the enemy's facing. Either flank can be used to maintain healing coverage. |
+| `range` | `far`, `6`, `9`, `12`, `15`, `18` | Preferred enemy distance for ring or flank. Flank with `far` seeks the farthest candidate that preserves healing coverage. |
+| `buffer` | `1`, `2`, `3` | Margin inside the 15-yalm party gambit range. A two-yalm margin targets 13 yalms from allies. |
+| `spread` | `urgent`, `tank`, `most` | Prioritize allies below 25% HP, the enemy's current tank, or the greatest number of allies. |
+| `blocked` | `hold`, `cover` | If neither flank is accessible, hold a usable healing spot or seek better coverage. |
+
+Side, buffer, spread and blocked apply to flank movement. Left and right are from the enemy's perspective. With `far`, Kupipi compares reachable points on both sides up to 22 yalms from the enemy. If she already has a good spot, she holds through small movements and brief turns. If the enemy turns to attack her, she holds a spot where she can still reach allies. A party spread across the battlefield can exceed her healing reach from any one spot.
+
+The server chooses paths, checks destinations and leaves active casts and pull orders in control. Stock, melee and ranged presets work on both Trusts. Flank healing is available on Kupipi. Resummon after saving. With full server stock behavior active, positioning is read-only and export describes the effective native profile. Switch back to saved behavior to resume personal edits.
+
+Existing characters keep their previous Fight distance until they save a new positioning profile. The three-field `config <join> <pull> <cure>` command preserves positioning. Supplying the optional legacy fourth distance explicitly selects that legacy movement.
 
 ## Recreate the server defaults
 

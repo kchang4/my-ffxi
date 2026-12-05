@@ -25,6 +25,7 @@
 #include "action/action.h"
 #include "ai/helpers/gambits_container.h"
 #include "ai/helpers/targetfind.h"
+#include "ai/helpers/trust_positioning.h"
 #include "ai/states/magic_state.h"
 #include "ai/states/range_state.h"
 #include "data/enums/mob_mod.h"
@@ -37,6 +38,7 @@
 #include "recast_container.h"
 #include "status_effect_container.h"
 #include "utils/charutils.h"
+#include "zone.h"
 
 #include "common/settings.h"
 
@@ -69,6 +71,7 @@ enum TRUST_MOVEMENT_TYPE : int8
     // NOTE: If a Trust doesn't immediately sprint to a certain distance at the start of battle, it's probably NO_MOVE or MELEE.
     NO_MOVE    = -1, // Will stand still providing they're within casting distance of their master and target when the fight starts. Otherwise will reposition to be within 9.0' of both
     NON_COMBAT = -2, // Will follow the master if first trust in party and will follow the trust in front if lower in the list.
+    FLANK      = -3, // Server-configured healer positioning relative to the enemy's facing.
     MELEE      = 0,  // Default: will continually reposition to stay within melee range of the target
     MID_RANGE  = 6,  // Will path at the start of battle to 6' away from the target, and try to stay at that distance
     LONG_RANGE = 12, // Will path at the start of battle to 12' away from the target, and try to stay at that distance
@@ -108,6 +111,10 @@ void CTrustController::Reset()
     m_OrderAttempts       = 0;
     m_OrderActionFinished = false;
     m_InTransit           = false;
+    m_FlankTarget.clean();
+    m_FlankSettled          = false;
+    m_FlankProbeOffset      = 0;
+    m_UrgentPositionEpisode = false;
 }
 
 auto CTrustController::ValidOrderOwner(CCharEntity* PMaster) const -> bool
@@ -542,53 +549,71 @@ auto CTrustController::DoCombatTick(timer::time_point tick) -> Task<void>
 
             PTrust->PAI->PathFind->LookAt(PTarget->loc.p);
 
-            switch (const int16 movementDistance = PTrust->getMobMod(xi::MobMod::TrustDistance))
+            const auto nativeMovement   = PTrust->getMobMod(xi::MobMod::TrustDistance);
+            const auto movementDistance = [&]() -> int16
             {
-                case TRUST_MOVEMENT_TYPE::NO_MOVE:
+                if (nativeMovement == TRUST_MOVEMENT_TYPE::NO_MOVE)
                 {
-                    if (currentDistanceToMaster > CastingDistance || currentDistanceToTarget > CastingDistance)
+                    return 9;
+                }
+                return nativeMovement;
+            }();
+            const auto leash = [&]
+            {
+                if (nativeMovement == TRUST_MOVEMENT_TYPE::NO_MOVE)
+                {
+                    return CastingDistance;
+                }
+                return static_cast<float>(PTrust->GetLocalVar("StPosLeash"));
+            }();
+            const bool canReposition = trust::positioning::leashAllowsMovement(currentDistanceToMaster, currentDistanceToTarget, leash);
+            if (canReposition)
+            {
+                switch (movementDistance)
+                {
+                    case TRUST_MOVEMENT_TYPE::FLANK:
                     {
-                        PathOutToDistance(PTarget, 9.0f);
+                        PositionOnFlank(PTarget);
+                        break;
                     }
-                    break;
-                }
-                case TRUST_MOVEMENT_TYPE::NON_COMBAT:
-                {
-                    // Non-combat followers should not use target-distance positioning.
-                    break;
-                }
-                case TRUST_MOVEMENT_TYPE::MELEE:
-                {
-                    std::unique_ptr<CBasicPacket> err;
-                    if (!PTrust->CanAttack(PTarget, err) && PTrust->GetSpeed() > 0)
+                    case TRUST_MOVEMENT_TYPE::NON_COMBAT:
                     {
-                        if (currentDistanceToTarget > RoamDistance)
+                        // Non-combat followers should not use target-distance positioning.
+                        break;
+                    }
+                    case TRUST_MOVEMENT_TYPE::MELEE:
+                    {
+                        std::unique_ptr<CBasicPacket> err;
+                        if (!PTrust->CanAttack(PTarget, err) && PTrust->GetSpeed() > 0)
                         {
-                            if (currentDistanceToTarget < RoamDistance * 3.0f &&
-                                PTrust->PAI->PathFind->PathAround(PTarget->loc.p, RoamDistance, PATHFLAG_RUN))
+                            if (currentDistanceToTarget > RoamDistance)
                             {
-                                PTrust->PAI->PathFind->FollowPath(m_Tick);
-                            }
-                            else if (PTrust->GetSpeed() > 0)
-                            {
-                                PTrust->PAI->PathFind->StepTo(PTarget->loc.p, true);
+                                if (currentDistanceToTarget < RoamDistance * 3.0f &&
+                                    PTrust->PAI->PathFind->PathAround(PTarget->loc.p, RoamDistance, PATHFLAG_RUN))
+                                {
+                                    PTrust->PAI->PathFind->FollowPath(m_Tick);
+                                }
+                                else if (PTrust->GetSpeed() > 0)
+                                {
+                                    PTrust->PAI->PathFind->StepTo(PTarget->loc.p, true);
+                                }
                             }
                         }
+                        break;
                     }
-                    break;
-                }
-                case TRUST_MOVEMENT_TYPE::MID_RANGE:
-                    [[fallthrough]];
-                case TRUST_MOVEMENT_TYPE::LONG_RANGE:
-                    [[fallthrough]];
-                default: // Using the positive-non-zero movementDistance mobMod value
-                {
-                    PathOutToDistance(PTarget, static_cast<float>(movementDistance));
-                    break;
+                    case TRUST_MOVEMENT_TYPE::MID_RANGE:
+                        [[fallthrough]];
+                    case TRUST_MOVEMENT_TYPE::LONG_RANGE:
+                        [[fallthrough]];
+                    default: // Using the positive-non-zero movementDistance mobMod value
+                    {
+                        PathOutToDistance(PTarget, static_cast<float>(movementDistance));
+                        break;
+                    }
                 }
             }
 
-            if (!PTrust->PAI->PathFind->IsFollowingPath())
+            if (movementDistance != TRUST_MOVEMENT_TYPE::FLANK && !PTrust->PAI->PathFind->IsFollowingPath())
             {
                 Declump(PMaster, PTarget);
             }
@@ -832,6 +857,320 @@ void CTrustController::Declump(const CCharEntity* PMaster, const CBattleEntity* 
             POwner->PAI->PathFind->PathTo(newPos, PATHFLAG_RUN);
         }
         break;
+    }
+}
+
+void CTrustController::PositionOnFlank(CBattleEntity* PTarget)
+{
+    auto*       PMaster = static_cast<CCharEntity*>(POwner->PMaster);
+    auto&       path    = *POwner->PAI->PathFind;
+    const auto* PTank   = GetTopEnmity();
+    const auto  spread  = POwner->GetLocalVar("StPosSpread");
+    const auto  side    = POwner->GetLocalVar("StPosSide");
+    const auto  desired = static_cast<float>(std::min(POwner->GetLocalVar("StPosRange"), 25U));
+    const auto  buffer  = [&]
+    {
+        const auto configured = POwner->GetLocalVar("StPosBuffer");
+        if (configured >= 1 && configured <= 3)
+        {
+            return static_cast<float>(configured);
+        }
+        return 2.0f;
+    }();
+    const float coverageRange = CastingDistance - buffer;
+
+    std::vector<CBattleEntity*> allies;
+    PMaster->ForPartyWithTrusts([&](CBattleEntity* PMember)
+                                {
+                                    if (PMember != POwner && PMember->isAlive() && PMember->loc.zone == POwner->loc.zone && PMember->PInstance == POwner->PInstance && allies.size() < 5)
+                                    {
+                                        allies.push_back(PMember);
+                                    }
+                                });
+
+    const auto coverageAt = [&](const position_t& position, float range)
+    {
+        trust::positioning::Coverage coverage;
+        for (const auto* PAlly : allies)
+        {
+            if (distance(position, PAlly->loc.p) <= range)
+            {
+                ++coverage.allies;
+                if (PAlly->GetHPP() < 25)
+                {
+                    ++coverage.urgent;
+                }
+                if (PAlly == PTank)
+                {
+                    ++coverage.tank;
+                }
+            }
+        }
+        return coverage;
+    };
+
+    const auto currentCoverage = coverageAt(POwner->loc.p, coverageRange);
+    const auto actionCoverage  = coverageAt(POwner->loc.p, CastingDistance);
+    m_InTransit                = false;
+
+    // Allow a full native gambit cycle even when no usable cure is available.
+    const bool urgent = actionCoverage.urgent > 0 || POwner->GetHPP() < 25;
+    if (urgent && !m_UrgentPositionEpisode)
+    {
+        m_UrgentPositionEpisode = true;
+        m_UrgentPositionUntil   = m_Tick + 3s;
+        m_LastRepositionTime    = m_Tick;
+    }
+    else if (!urgent)
+    {
+        m_UrgentPositionEpisode = false;
+    }
+
+    const bool hasAggro = PTank == POwner;
+    if ((urgent && m_Tick < m_UrgentPositionUntil) || (hasAggro && actionCoverage.allies > 0))
+    {
+        path.Clear();
+        return;
+    }
+
+    const auto preservesUrgent = [&](const position_t& position)
+    {
+        for (const auto* PAlly : allies)
+        {
+            if (PAlly->GetHPP() < 25 && distance(POwner->loc.p, PAlly->loc.p) <= CastingDistance &&
+                distance(position, PAlly->loc.p) > CastingDistance)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if (m_FlankTarget != PTarget->entityId())
+    {
+        path.Clear();
+        m_FlankTarget      = PTarget->entityId();
+        m_FlankSettled     = false;
+        m_FlankFacing      = PTarget->loc.p.rotation;
+        m_FlankTurnTime    = m_Tick;
+        m_FlankProbeOffset = 0;
+    }
+
+    if (path.IsFollowingPath())
+    {
+        if (!preservesUrgent(path.GetDestination()) || distance(POwner->loc.p, path.GetDestination()) <= 1.0f)
+        {
+            path.Clear();
+            m_LastRepositionTime = m_Tick;
+        }
+        return;
+    }
+
+    if (m_Tick - m_LastRepositionTime < 3s)
+    {
+        return;
+    }
+    m_LastRepositionTime = m_Tick;
+    if (std::abs(angleDifference(PTarget->loc.p.rotation, m_FlankFacing)) > 8)
+    {
+        m_FlankFacing   = PTarget->loc.p.rotation;
+        m_FlankTurnTime = m_Tick;
+    }
+
+    const float currentRange = distance(POwner->loc.p, PTarget->loc.p);
+    const bool  rangeFits    = desired == 0 || std::abs(currentRange - desired) <= 2.5f;
+    const bool  sideFits     = (side == 0 && beside(POwner->loc.p, PTarget->loc.p, 64)) ||
+                               (side == 1 && toEntitysLeft(POwner->loc.p, PTarget->loc.p, 64)) ||
+                               (side == 2 && toEntitysRight(POwner->loc.p, PTarget->loc.p, 64));
+    if (m_FlankSettled && sideFits && rangeFits && currentCoverage.allies == allies.size() && path.ValidPosition(POwner->loc.p))
+    {
+        // All allies are covered. Only far mode needs occasional probes for extra distance.
+        if (desired > 0 || m_Tick - m_LastFlankPlanTime < 10s)
+        {
+            return;
+        }
+    }
+    m_LastFlankPlanTime = m_Tick;
+
+    struct Candidate
+    {
+        position_t                   position;
+        trust::positioning::Coverage coverage;
+        bool                         preferredSide;
+        float                        rangeError;
+        float                        travel;
+    };
+
+    const auto makeCandidate = [&](const position_t& position, bool preferredSide)
+    {
+        const float enemyDistance = distance(position, PTarget->loc.p);
+        const float rangeError    = [&]
+        {
+            if (desired > 0)
+            {
+                return std::abs(enemyDistance - desired);
+            }
+            return -enemyDistance;
+        }();
+        return Candidate{ position, coverageAt(position, coverageRange), preferredSide, rangeError, distance(POwner->loc.p, position) };
+    };
+    const auto better = [spread](const Candidate& left, const Candidate& right)
+    {
+        const auto comparison = trust::positioning::compareCoverage(left.coverage, right.coverage, spread);
+        if (comparison != 0)
+        {
+            return comparison > 0;
+        }
+        if (left.preferredSide != right.preferredSide)
+        {
+            return left.preferredSide;
+        }
+        if (std::floor(left.rangeError) != std::floor(right.rangeError))
+        {
+            return std::floor(left.rangeError) < std::floor(right.rangeError);
+        }
+        return left.travel < right.travel;
+    };
+
+    // Snap height through the same navmesh used by PathTo, rejecting large projections.
+    const auto validate = [&](position_t& position)
+    {
+        const auto snapped = POwner->loc.zone->navMesh()->findClosestValidPoint(position);
+        if (!snapped || distance(position, *snapped) > 2.0f || std::abs(position.y - snapped->y) > 2.0f)
+        {
+            return false;
+        }
+        position = *snapped;
+        return preservesUrgent(position) && path.ValidPosition(position) && POwner->CanSeeTarget(position) && PTarget->CanSeeTarget(position);
+    };
+
+    const auto radii = [&]() -> std::array<float, 6>
+    {
+        if (desired > 0)
+        {
+            return { desired, std::max(1.0f, desired - 2.0f), std::min(25.0f, desired + 2.0f), std::max(1.0f, desired - 4.0f), std::min(25.0f, desired + 4.0f), std::max(1.0f, desired - 6.0f) };
+        }
+        return { 22.0f, 18.0f, coverageRange, 10.0f, 7.0f, 4.0f };
+    }();
+
+    std::vector<Candidate> candidates;
+    candidates.reserve(36);
+    for (const auto radius : radii)
+    {
+        if (hasAggro)
+        {
+            break;
+        }
+        for (const int flank : { -64, 64 })
+        {
+            for (const int offset : { 0, -12, 12 })
+            {
+                auto position = nearPosition(PTarget->loc.p, radius, static_cast<float>(flank + offset) * std::numbers::pi_v<float> / 128.0f);
+                if (validate(position) && beside(position, PTarget->loc.p, 64))
+                {
+                    const bool preferredSide = side == 0 ||
+                                               (side == 1 && toEntitysLeft(position, PTarget->loc.p, 64)) ||
+                                               (side == 2 && toEntitysRight(position, PTarget->loc.p, 64));
+                    candidates.push_back(makeCandidate(position, preferredSide));
+                }
+            }
+        }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), better);
+
+    std::array<unsigned, 2> seen{};
+    std::array<unsigned, 2> probes{};
+    for (const auto& candidate : candidates)
+    {
+        const auto comparison = trust::positioning::compareCoverage(currentCoverage, candidate.coverage, spread);
+        if (comparison > 0)
+        {
+            // Remaining candidates cover fewer priority allies. Rotate the route probes
+            // already tried before falling back to the current spot or a coverage move.
+            break;
+        }
+        // Debounce turns, then recover a real flank once the enemy holds its facing.
+        const bool turning = m_Tick - m_FlankTurnTime < 6s;
+        const bool farFits = desired > 0 || distance(candidate.position, PTarget->loc.p) <= currentRange + 2.5f;
+        if (comparison == 0 && m_FlankSettled && path.ValidPosition(POwner->loc.p) &&
+            ((sideFits && rangeFits && farFits) || turning))
+        {
+            return;
+        }
+        if (candidate.travel <= 1.0f)
+        {
+            m_FlankSettled = true;
+            return;
+        }
+        const auto flankIndex = [&]() -> unsigned
+        {
+            if (toEntitysLeft(candidate.position, PTarget->loc.p, 64))
+            {
+                return 0;
+            }
+            return 1;
+        }();
+        if (seen[flankIndex]++ < m_FlankProbeOffset || probes[flankIndex] >= 3)
+        {
+            continue;
+        }
+        ++probes[flankIndex];
+        if (path.PathTo(candidate.position, PATHFLAG_RUN) && path.IsPathDirect())
+        {
+            m_FlankSettled     = true;
+            m_FlankProbeOffset = 0;
+            return;
+        }
+        path.Clear();
+    }
+    // Bound route probes and rotate through lower-ranked candidates on later retries.
+    m_FlankProbeOffset += 3;
+    if (m_FlankProbeOffset >= std::max(seen[0], seen[1]))
+    {
+        m_FlankProbeOffset = 0;
+    }
+    m_LastRepositionTime = m_Tick + 3s;
+
+    // Both flanks are blocked. Hold a useful healing position, or recover toward allies.
+    if (POwner->GetLocalVar("StPosBlocked") == 0 && actionCoverage.allies > 0)
+    {
+        return;
+    }
+
+    candidates.clear();
+    for (const auto* PAlly : allies)
+    {
+        auto        position = PAlly->loc.p;
+        const float span     = distance(POwner->loc.p, position);
+        if (span > coverageRange - 1.0f)
+        {
+            const float fraction = (coverageRange - 1.0f) / span;
+            position.x += (POwner->loc.p.x - position.x) * fraction;
+            position.z += (POwner->loc.p.z - position.z) * fraction;
+        }
+        if (validate(position))
+        {
+            candidates.push_back(makeCandidate(position, false));
+        }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), better);
+    unsigned recoveryProbes = 0;
+    for (const auto& candidate : candidates)
+    {
+        if (trust::positioning::compareCoverage(candidate.coverage, currentCoverage, spread) <= 0)
+        {
+            continue;
+        }
+        if (++recoveryProbes > 3)
+        {
+            break;
+        }
+        if (path.PathTo(candidate.position, PATHFLAG_RUN) && path.IsPathDirect())
+        {
+            m_FlankSettled = false;
+            return;
+        }
+        path.Clear();
     }
 }
 

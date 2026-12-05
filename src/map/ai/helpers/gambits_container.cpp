@@ -146,7 +146,7 @@ auto CGambitsContainer::Tick(timer::time_point tick) -> Task<void>
         auto isValidMember = [this](CBattleEntity* PSettableTarget, CBattleEntity* PPartyTarget)
         {
             return !PSettableTarget && PPartyTarget->isAlive() && POwner->loc.zone == PPartyTarget->loc.zone &&
-                   distance(POwner->loc.p, PPartyTarget->loc.p) <= 15.0f;
+                   distance(POwner->loc.p, PPartyTarget->loc.p) <= CTrustController::CastingDistance;
         };
 
         G_TARGET targetType = gambit.target_selector;

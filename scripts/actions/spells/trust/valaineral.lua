@@ -59,7 +59,7 @@ spellObject.onMobSpawn = function(mob)
 
     mob:setTrustTPSkillSettings(ai.tp.OPENER, ai.s.RANDOM, 2000)
 
-    xi.smartTrusts.applyDistance(mob, profile)
+    xi.smartTrusts.applyDistance(mob, profile, 'valaineral')
 
     mob:addListener('WEAPONSKILL_USE', 'VALAINERAL_WEAPONSKILL_USE', function(mobArg, target, skill, tp, action, damage)
         if skill:getID() == xi.mobSkill.URIEL_BLADE_1 then -- Uriel Blade

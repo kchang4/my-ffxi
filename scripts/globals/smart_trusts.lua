@@ -108,6 +108,9 @@ xi.smartTrusts.saveProfile = function(player, trustName, join, pull, cure, dista
     local pullCode = getCode('pull', pull)
     local cureCode = getCode('cure', cure)
     local distanceCode = getCode('distance', distance)
+    if not distance then
+        distanceCode = trust and player:getCharVar(trust.charVar) % 10 or nil
+    end
 
     if
         not xi.smartTrusts.isEnabled() or
@@ -121,7 +124,14 @@ xi.smartTrusts.saveProfile = function(player, trustName, join, pull, cure, dista
     end
 
     local packed = joinCode * 1000 + pullCode * 100 + cureCode * 10 + distanceCode
-    player:setCharVar(trust.charVar, packed)
+    local positionKey = string.format('SmartPos_%s', trustName)
+    if distance and player:getCharVar(positionKey) ~= 0 then
+        -- Persist an explicit legacy movement change and its profile together.
+        player:setVolatileCharVar(trust.charVar, packed)
+        player:setVolatileCharVar(positionKey, 0)
+    else
+        player:setCharVar(trust.charVar, packed)
+    end
 
     return true
 end
@@ -135,7 +145,11 @@ xi.smartTrusts.getCureThreshold = function(trustName, preset)
     return trust.cureThresholds[preset] or trust.cureThresholds.default
 end
 
-xi.smartTrusts.applyDistance = function(mob, profile)
+xi.smartTrusts.applyDistance = function(mob, profile, name)
+    if require('scripts/globals/smart_trust_positions').apply(mob, name, profile) then
+        return
+    end
+
     if profile.distance == 'melee' then
         mob:setMobMod(xi.mobMod.TRUST_DISTANCE, xi.trust.movementType.MELEE)
     elseif profile.distance == 'ranged' then
