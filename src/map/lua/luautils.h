@@ -318,6 +318,7 @@ void ZNMPopPriceDecay();   // Price of ZNM pop items decay over time
 auto GetReadOnlyItem(uint32 id) -> const CItem*; // Returns a read only lookup item object of the specified ID
 auto GetAbility(uint16 id) -> CAbility*;
 auto GetSpell(uint16 id) -> CSpell*;
+auto GetTrustSpellLevels(uint16 trustId) -> sol::table;
 
 auto SpawnMob(uint32 mobid, const sol::object& arg2, const sol::object& arg3) -> CBaseEntity*; // Spawn Mob By Mob Id - NMs, BCNM...
 void DespawnMob(uint32 mobid, const sol::object& arg2);                                        // Despawn (Fade Out) Mob By Id

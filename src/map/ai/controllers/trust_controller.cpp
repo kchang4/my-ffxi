@@ -21,7 +21,11 @@
 
 #include "trust_controller.h"
 
+#include "ability.h"
+#include "action/action.h"
 #include "ai/helpers/gambits_container.h"
+#include "ai/helpers/targetfind.h"
+#include "ai/helpers/trust_positioning.h"
 #include "ai/states/magic_state.h"
 #include "ai/states/range_state.h"
 #include "data/enums/mob_mod.h"
@@ -29,12 +33,32 @@
 #include "entities/char_entity.h"
 #include "entities/trust_entity.h"
 #include "items/item_weapon.h"
+#include "mob_spell_list.h"
 #include "player_controller.h"
 #include "recast_container.h"
+#include "status_effect_container.h"
 #include "utils/charutils.h"
+#include "zone.h"
+
+#include "common/settings.h"
+
+#include <algorithm>
 
 namespace
 {
+
+auto hasSpellAtCurrentLevel(const CTrustEntity& trust, SpellID id) -> bool
+{
+    if (!trust.m_SpellListContainer)
+    {
+        return false;
+    }
+
+    return std::ranges::any_of(trust.m_SpellListContainer->m_spellList, [id, level = trust.GetMLevel()](const MobSpell_t& spell)
+                               {
+                                   return spell.spellId == id && level >= spell.min_level && level <= spell.max_level;
+                               });
+}
 
 enum TRUST_MOVEMENT_TYPE : int8
 {
@@ -47,6 +71,7 @@ enum TRUST_MOVEMENT_TYPE : int8
     // NOTE: If a Trust doesn't immediately sprint to a certain distance at the start of battle, it's probably NO_MOVE or MELEE.
     NO_MOVE    = -1, // Will stand still providing they're within casting distance of their master and target when the fight starts. Otherwise will reposition to be within 9.0' of both
     NON_COMBAT = -2, // Will follow the master if first trust in party and will follow the trust in front if lower in the list.
+    FLANK      = -3, // Server-configured healer positioning relative to the enemy's facing.
     MELEE      = 0,  // Default: will continually reposition to stay within melee range of the target
     MID_RANGE  = 6,  // Will path at the start of battle to 6' away from the target, and try to stay at that distance
     LONG_RANGE = 12, // Will path at the start of battle to 12' away from the target, and try to stay at that distance
@@ -77,6 +102,333 @@ CTrustController::~CTrustController()
     POwner->status     = xi::Status::Disappear;
 }
 
+void CTrustController::Reset()
+{
+    CMobController::Reset();
+    m_Order        = OrderState::None;
+    m_OrderCommand = OrderState::None;
+    m_OrderTarget.clean();
+    m_OrderAttempts       = 0;
+    m_OrderActionFinished = false;
+    m_InTransit           = false;
+    m_FlankTarget.clean();
+    m_FlankSettled          = false;
+    m_FlankProbeOffset      = 0;
+    m_UrgentPositionEpisode = false;
+}
+
+auto CTrustController::ValidOrderOwner(CCharEntity* PMaster) const -> bool
+{
+    const auto* PTrust = static_cast<CTrustEntity*>(POwner);
+    return PMaster && PTrust->PMaster == PMaster && !PMaster->isDead() && !PMaster->isCharmed &&
+           !PTrust->isDead() && !PTrust->isCharmed && !PTrust->released() &&
+           PTrust->status == xi::Status::Normal && PMaster->status == xi::Status::Normal &&
+           PTrust->loc.zone == PMaster->loc.zone && PTrust->PInstance == PMaster->PInstance &&
+           (PTrust->trustID() == static_cast<uint32>(SpellID::Valaineral) || PTrust->trustID() == static_cast<uint32>(SpellID::Kupipi)) &&
+           std::find(PMaster->PTrusts.begin(), PMaster->PTrusts.end(), PTrust) != PMaster->PTrusts.end();
+}
+
+auto CTrustController::ValidOrderTarget(CMobEntity* PTarget) const -> bool
+{
+    auto* PMaster = dynamic_cast<CCharEntity*>(POwner->PMaster);
+    return ValidOrderOwner(PMaster) && PTarget && PTarget->objtype == TYPE_MOB && !PTarget->PMaster &&
+           !PTarget->isDead() && (PTarget->status == xi::Status::Normal || PTarget->status == xi::Status::Update) && !PTarget->isCharmed &&
+           PTarget->loc.zone == POwner->loc.zone && PTarget->PInstance == POwner->PInstance &&
+           PMaster->PAI->TargetFind->getValidTarget(PTarget, xi::TargetType::Enemy) == PTarget &&
+           POwner->PAI->TargetFind->getValidTarget(PTarget, xi::TargetType::Enemy) == PTarget &&
+           !PTarget->GetUntargetable() && PMaster->IsMobOwner(PTarget) &&
+           distance(PMaster->loc.p, PTarget->loc.p) <= WarpDistance &&
+           distance(PMaster->loc.p, POwner->loc.p) <= WarpDistance &&
+           distance(POwner->loc.p, PTarget->loc.p) <= WarpDistance + CastingDistance &&
+           PMaster->CanSeeTarget(PTarget) && POwner->CanSeeTarget(PTarget);
+}
+
+auto CTrustController::HasPullEnmity(CMobEntity* PTarget) const -> bool
+{
+    const auto* enmity = PTarget->PEnmityContainer->GetEnmityList();
+    const auto  entry  = enmity->find(POwner->id);
+    return entry != enmity->end() && entry->second.active && entry->second.CE + entry->second.VE > 0;
+}
+
+void CTrustController::RecordOrderAction(const action_t& action)
+{
+    const bool matchingAction = (m_Order == OrderState::PullMelee && action.actiontype == ActionCategory::BasicAttack) ||
+                                (m_Order == OrderState::PullAbility && action.actiontype == ActionCategory::AbilityFinish) ||
+                                (m_Order == OrderState::PullSpell && action.actiontype == ActionCategory::MagicFinish);
+    if (!matchingAction)
+    {
+        return;
+    }
+
+    for (const auto& target : action.targets)
+    {
+        if (target.actorId == m_OrderTarget.UniqueNo && !target.results.empty())
+        {
+            m_OrderActionFinished = true;
+            return;
+        }
+    }
+}
+
+void CTrustController::StopOrder()
+{
+    // State cleanup retires executing states safely and preserves unrelated script timers.
+    // Trust gambits dispatch directly, so there is no queued combat command to discard.
+    if (!POwner->isDead() && POwner->status == xi::Status::Normal)
+    {
+        POwner->PAI->ClearStateStack();
+    }
+    POwner->PAI->Internal_Disengage();
+    POwner->PAI->PathFind->Clear();
+    Reset();
+    m_Order              = OrderState::Stop;
+    m_OrderCommand       = OrderState::Stop;
+    m_OrderMasterEngaged = POwner->PMaster && POwner->PMaster->PAI->IsEngaged();
+    m_CombatEndTime      = timer::now();
+}
+
+auto CTrustController::Order(CCharEntity* PMaster, std::string_view action, CBattleEntity* PTarget) -> bool
+{
+    if (!settings::get<bool>("main.ENABLE_SMART_TRUSTS") || !ValidOrderOwner(PMaster))
+    {
+        return false;
+    }
+
+    if (action == "stop")
+    {
+        if (m_Order != OrderState::Stop)
+        {
+            StopOrder();
+            m_OrderCommandTime = timer::now();
+        }
+        return true;
+    }
+
+    auto* trust = static_cast<CTrustEntity*>(POwner);
+    auto  order = OrderState::None;
+    if (action == "attack")
+    {
+        order = OrderState::Attack;
+    }
+    else if (action == "pull-melee")
+    {
+        order = OrderState::PullMelee;
+    }
+    else if (action == "pull-ability" && trust->trustID() == static_cast<uint32>(SpellID::Valaineral) &&
+             trust->canUseRegisteredAbility(ABILITY_PROVOKE))
+    {
+        order = OrderState::PullAbility;
+    }
+    else if (action == "pull-spell" && trust->trustID() == static_cast<uint32>(SpellID::Kupipi) &&
+             hasSpellAtCurrentLevel(*trust, SpellID::Slow))
+    {
+        order = OrderState::PullSpell;
+    }
+
+    auto* PMob = dynamic_cast<CMobEntity*>(PTarget);
+    if (order == OrderState::None || !ValidOrderTarget(PMob))
+    {
+        return false;
+    }
+
+    if (m_OrderCommand == order && m_OrderTarget == PMob && m_OrderTargetGeneration == PMob->spawnGeneration())
+    {
+        return true;
+    }
+
+    if (timer::now() < m_OrderCommandTime + 1s ||
+        (order != OrderState::Attack && (!POwner->PAI->CanChangeState() || HasPullEnmity(PMob))))
+    {
+        return false;
+    }
+
+    if ((order == OrderState::PullAbility && POwner->PRecastContainer->HasRecast(xi::RecastType::Ability, static_cast<xi::Recast>(ABILITY_PROVOKE), 0s)) ||
+        (order == OrderState::PullSpell && POwner->PRecastContainer->Has(xi::RecastType::Magic, static_cast<xi::Recast>(SpellID::Slow))))
+    {
+        return false;
+    }
+
+    // A group attack can arrive during a cure. Finish the current action
+    // before switching targets, while stop still interrupts immediately.
+    if (POwner->PAI->CanChangeState())
+    {
+        StopOrder();
+    }
+    m_Order                 = order;
+    m_OrderCommand          = order;
+    m_OrderTarget           = PMob->entityId();
+    m_OrderTargetGeneration = PMob->spawnGeneration();
+    m_OrderCommandTime      = timer::now();
+    m_OrderDeadline         = timer::now() + 30s;
+    m_OrderRetryTime        = timer::time_point{};
+    m_OrderPathTime         = timer::time_point{};
+    return true;
+}
+
+void CTrustController::MoveOrder(const CBattleEntity* PTarget, const float range)
+{
+    if (!POwner->PAI->CanFollowPath() || POwner->GetSpeed() == 0 || POwner->StatusEffectContainer->HasPreventActionEffect(true))
+    {
+        return;
+    }
+
+    if (distance(POwner->loc.p, PTarget->loc.p) <= range)
+    {
+        POwner->PAI->PathFind->Clear();
+        return;
+    }
+
+    if (m_Tick >= m_OrderPathTime)
+    {
+        // Use the navmesh route, never StepTo or WarpTo, while fetching a mob.
+        POwner->PAI->PathFind->PathTo(PTarget->loc.p, PATHFLAG_RUN);
+        m_OrderPathTime = m_Tick + 1s;
+    }
+    POwner->PAI->PathFind->FollowPath(m_Tick);
+}
+
+auto CTrustController::TickOrder(const timer::time_point tick) -> Task<void>
+{
+    auto* PMaster = dynamic_cast<CCharEntity*>(POwner->PMaster);
+    if (!ValidOrderOwner(PMaster))
+    {
+        StopOrder();
+        co_return;
+    }
+
+    if (m_Order == OrderState::Stop)
+    {
+        if (!POwner->PAI->CanFollowPath() || POwner->GetSpeed() == 0 || POwner->StatusEffectContainer->HasPreventActionEffect(true))
+        {
+            co_return;
+        }
+
+        // A target switch while engaged is not a new engagement cycle.
+        const bool engaged = PMaster->PAI->IsEngaged();
+        if (engaged && !m_OrderMasterEngaged)
+        {
+            m_Order = OrderState::None;
+        }
+        m_OrderMasterEngaged = engaged;
+        co_await DoRoamTick(tick);
+        co_return;
+    }
+
+    auto* PTarget = m_OrderTarget.resolve<CMobEntity>();
+    if (!ValidOrderTarget(PTarget) || PTarget->spawnGeneration() != m_OrderTargetGeneration)
+    {
+        StopOrder();
+        co_return;
+    }
+
+    if (m_Order != OrderState::Attack && tick >= m_OrderDeadline)
+    {
+        StopOrder();
+        co_return;
+    }
+
+    if (POwner->StatusEffectContainer->HasPreventActionEffect(true))
+    {
+        co_return;
+    }
+
+    if (m_Order == OrderState::Attack)
+    {
+        if (!POwner->PAI->CanChangeState())
+        {
+            co_return;
+        }
+
+        if (!POwner->PAI->IsEngaged())
+        {
+            POwner->PAI->Internal_Engage(m_OrderTarget);
+        }
+        else if (POwner->battleTarget() != m_OrderTarget)
+        {
+            POwner->PAI->Internal_ChangeTarget(m_OrderTarget);
+        }
+        if (POwner->PAI->IsEngaged() && POwner->battleTarget() == m_OrderTarget)
+        {
+            co_await DoCombatTick(tick);
+        }
+        co_return;
+    }
+
+    if (m_Order == OrderState::Returning)
+    {
+        MoveOrder(PMaster, RoamDistance);
+        if (distance(POwner->loc.p, PMaster->loc.p) <= RoamDistance)
+        {
+            m_Order = OrderState::Attack;
+            POwner->PAI->Internal_Engage(m_OrderTarget);
+        }
+        co_return;
+    }
+
+    if (m_OrderActionFinished && HasPullEnmity(PTarget))
+    {
+        const auto target     = m_OrderTarget;
+        const auto command    = m_OrderCommand;
+        const auto generation = m_OrderTargetGeneration;
+        StopOrder();
+        m_Order                 = OrderState::Returning;
+        m_OrderCommand          = command;
+        m_OrderTarget           = target;
+        m_OrderTargetGeneration = generation;
+        m_OrderDeadline         = tick + 20s;
+        m_OrderPathTime         = timer::time_point{};
+        co_return;
+    }
+
+    if (m_Order == OrderState::PullMelee)
+    {
+        if (!POwner->PAI->IsEngaged())
+        {
+            POwner->PAI->Internal_Engage(m_OrderTarget);
+        }
+        MoveOrder(PTarget, POwner->GetMeleeRange(PTarget));
+        co_return;
+    }
+
+    if (!POwner->PAI->CanChangeState())
+    {
+        co_return;
+    }
+
+    const auto actionRange = [&]() -> float
+    {
+        if (m_Order == OrderState::PullAbility)
+        {
+            return ability::GetAbility(ABILITY_PROVOKE)->getRange();
+        }
+        return CastingDistance;
+    }();
+
+    MoveOrder(PTarget, actionRange);
+    if (distance(POwner->loc.p, PTarget->loc.p) > actionRange || tick < m_OrderRetryTime)
+    {
+        co_return;
+    }
+
+    if (m_OrderAttempts >= 3)
+    {
+        StopOrder();
+        co_return;
+    }
+
+    ++m_OrderAttempts;
+    m_OrderRetryTime = tick + 3s;
+    if (m_Order == OrderState::PullAbility)
+    {
+        Ability(m_OrderTarget, ABILITY_PROVOKE);
+    }
+    else
+    {
+        Cast(m_OrderTarget, SpellID::Slow);
+    }
+    co_return;
+}
+
 void CTrustController::Despawn()
 {
     POwner->PMaster   = nullptr;
@@ -102,6 +454,20 @@ auto CTrustController::Tick(timer::time_point tick) -> Task<void>
     {
         this->Despawn();
         co_return;
+    }
+
+    if (m_Order != OrderState::None)
+    {
+        if (!settings::get<bool>("main.ENABLE_SMART_TRUSTS"))
+        {
+            StopOrder();
+            m_Order = OrderState::None;
+        }
+        else
+        {
+            co_await TickOrder(tick);
+            co_return;
+        }
     }
 
     const bool nonCombatFollowTrust = PTrust->getMobMod(xi::MobMod::TrustDistance) == TRUST_MOVEMENT_TYPE::NON_COMBAT;
@@ -132,13 +498,13 @@ auto CTrustController::DoCombatTick(timer::time_point tick) -> Task<void>
     setTarget(POwner->GetBattleTarget());
     auto* PTarget = target().resolve<CBattleEntity>();
 
-    if (!PMaster->PAI->IsEngaged())
+    if (m_Order == OrderState::None && !PMaster->PAI->IsEngaged())
     {
         PTrust->PAI->Internal_Disengage();
         m_CombatEndTime = m_Tick;
     }
 
-    if (PMaster && PMob && PTrust->battleTarget() != PMaster->battleTarget())
+    if (m_Order == OrderState::None && PMaster && PMob && PTrust->battleTarget() != PMaster->battleTarget())
     {
         auto  masterID   = PMaster->id;
         auto* enmityList = PMob->PEnmityContainer->GetEnmityList();
@@ -176,60 +542,78 @@ auto CTrustController::DoCombatTick(timer::time_point tick) -> Task<void>
             float currentDistanceToTarget = distance(PTrust->loc.p, PTarget->loc.p);
             float currentDistanceToMaster = distance(PTrust->loc.p, PMaster->loc.p);
 
-            if (!PMaster->PAI->IsEngaged() && currentDistanceToTarget > WarpDistance)
+            if (m_Order == OrderState::None && !PMaster->PAI->IsEngaged() && currentDistanceToTarget > WarpDistance)
             {
                 PTrust->PAI->PathFind->WarpTo(PTarget->loc.p);
             }
 
             PTrust->PAI->PathFind->LookAt(PTarget->loc.p);
 
-            switch (const int16 movementDistance = PTrust->getMobMod(xi::MobMod::TrustDistance))
+            const auto nativeMovement   = PTrust->getMobMod(xi::MobMod::TrustDistance);
+            const auto movementDistance = [&]() -> int16
             {
-                case TRUST_MOVEMENT_TYPE::NO_MOVE:
+                if (nativeMovement == TRUST_MOVEMENT_TYPE::NO_MOVE)
                 {
-                    if (currentDistanceToMaster > CastingDistance || currentDistanceToTarget > CastingDistance)
+                    return 9;
+                }
+                return nativeMovement;
+            }();
+            const auto leash = [&]
+            {
+                if (nativeMovement == TRUST_MOVEMENT_TYPE::NO_MOVE)
+                {
+                    return CastingDistance;
+                }
+                return static_cast<float>(PTrust->GetLocalVar("StPosLeash"));
+            }();
+            const bool canReposition = trust::positioning::leashAllowsMovement(currentDistanceToMaster, currentDistanceToTarget, leash);
+            if (canReposition)
+            {
+                switch (movementDistance)
+                {
+                    case TRUST_MOVEMENT_TYPE::FLANK:
                     {
-                        PathOutToDistance(PTarget, 9.0f);
+                        PositionOnFlank(PTarget);
+                        break;
                     }
-                    break;
-                }
-                case TRUST_MOVEMENT_TYPE::NON_COMBAT:
-                {
-                    // Non-combat followers should not use target-distance positioning.
-                    break;
-                }
-                case TRUST_MOVEMENT_TYPE::MELEE:
-                {
-                    std::unique_ptr<CBasicPacket> err;
-                    if (!PTrust->CanAttack(PTarget, err) && PTrust->GetSpeed() > 0)
+                    case TRUST_MOVEMENT_TYPE::NON_COMBAT:
                     {
-                        if (currentDistanceToTarget > RoamDistance)
+                        // Non-combat followers should not use target-distance positioning.
+                        break;
+                    }
+                    case TRUST_MOVEMENT_TYPE::MELEE:
+                    {
+                        std::unique_ptr<CBasicPacket> err;
+                        if (!PTrust->CanAttack(PTarget, err) && PTrust->GetSpeed() > 0)
                         {
-                            if (currentDistanceToTarget < RoamDistance * 3.0f &&
-                                PTrust->PAI->PathFind->PathAround(PTarget->loc.p, RoamDistance, PATHFLAG_RUN))
+                            if (currentDistanceToTarget > RoamDistance)
                             {
-                                PTrust->PAI->PathFind->FollowPath(m_Tick);
-                            }
-                            else if (PTrust->GetSpeed() > 0)
-                            {
-                                PTrust->PAI->PathFind->StepTo(PTarget->loc.p, true);
+                                if (currentDistanceToTarget < RoamDistance * 3.0f &&
+                                    PTrust->PAI->PathFind->PathAround(PTarget->loc.p, RoamDistance, PATHFLAG_RUN))
+                                {
+                                    PTrust->PAI->PathFind->FollowPath(m_Tick);
+                                }
+                                else if (PTrust->GetSpeed() > 0)
+                                {
+                                    PTrust->PAI->PathFind->StepTo(PTarget->loc.p, true);
+                                }
                             }
                         }
+                        break;
                     }
-                    break;
-                }
-                case TRUST_MOVEMENT_TYPE::MID_RANGE:
-                    [[fallthrough]];
-                case TRUST_MOVEMENT_TYPE::LONG_RANGE:
-                    [[fallthrough]];
-                default: // Using the positive-non-zero movementDistance mobMod value
-                {
-                    PathOutToDistance(PTarget, static_cast<float>(movementDistance));
-                    break;
+                    case TRUST_MOVEMENT_TYPE::MID_RANGE:
+                        [[fallthrough]];
+                    case TRUST_MOVEMENT_TYPE::LONG_RANGE:
+                        [[fallthrough]];
+                    default: // Using the positive-non-zero movementDistance mobMod value
+                    {
+                        PathOutToDistance(PTarget, static_cast<float>(movementDistance));
+                        break;
+                    }
                 }
             }
 
-            if (!PTrust->PAI->PathFind->IsFollowingPath())
+            if (movementDistance != TRUST_MOVEMENT_TYPE::FLANK && !PTrust->PAI->PathFind->IsFollowingPath())
             {
                 Declump(PMaster, PTarget);
             }
@@ -365,14 +749,21 @@ auto CTrustController::DoRoamTick(timer::time_point tick) -> Task<void>
 
     constexpr uint16 modelID_Cornelia = 3119; // Cornielia does not have an Attack Schedule so do not engage.
 
-    if (PMaster->PAI->IsEngaged() && trustEngageCondition && POwner->GetModelId() != modelID_Cornelia)
+    if (m_Order == OrderState::None && PMaster->PAI->IsEngaged() && trustEngageCondition && POwner->GetModelId() != modelID_Cornelia)
     {
         POwner->PAI->Internal_Engage(PMaster->battleTarget());
     }
 
-    const uint8          currentPartyPos = GetPartyPosition();
-    const CBattleEntity* PFollowTarget   = (GetPartyPosition() > 0) ? static_cast<CBattleEntity*>(PMaster->PTrusts.at(currentPartyPos - 1)) : POwner->PMaster;
-    const float          currentDistance = distance(POwner->loc.p, PFollowTarget->loc.p);
+    const uint8 currentPartyPos = GetPartyPosition();
+    const auto* PFollowTarget   = [&]() -> const CBattleEntity*
+    {
+        if (m_Order == OrderState::Stop || currentPartyPos == 0)
+        {
+            return PMaster;
+        }
+        return PMaster->PTrusts.at(currentPartyPos - 1);
+    }();
+    const float currentDistance = distance(POwner->loc.p, PFollowTarget->loc.p);
 
     // Formation following thresholds (in yalms)
     // First trust follows master more closely than other trusts follow each other
@@ -469,6 +860,320 @@ void CTrustController::Declump(const CCharEntity* PMaster, const CBattleEntity* 
     }
 }
 
+void CTrustController::PositionOnFlank(CBattleEntity* PTarget)
+{
+    auto*       PMaster = static_cast<CCharEntity*>(POwner->PMaster);
+    auto&       path    = *POwner->PAI->PathFind;
+    const auto* PTank   = GetTopEnmity();
+    const auto  spread  = POwner->GetLocalVar("StPosSpread");
+    const auto  side    = POwner->GetLocalVar("StPosSide");
+    const auto  desired = static_cast<float>(std::min(POwner->GetLocalVar("StPosRange"), 25U));
+    const auto  buffer  = [&]
+    {
+        const auto configured = POwner->GetLocalVar("StPosBuffer");
+        if (configured >= 1 && configured <= 3)
+        {
+            return static_cast<float>(configured);
+        }
+        return 2.0f;
+    }();
+    const float coverageRange = CastingDistance - buffer;
+
+    std::vector<CBattleEntity*> allies;
+    PMaster->ForPartyWithTrusts([&](CBattleEntity* PMember)
+                                {
+                                    if (PMember != POwner && PMember->isAlive() && PMember->loc.zone == POwner->loc.zone && PMember->PInstance == POwner->PInstance && allies.size() < 5)
+                                    {
+                                        allies.push_back(PMember);
+                                    }
+                                });
+
+    const auto coverageAt = [&](const position_t& position, float range)
+    {
+        trust::positioning::Coverage coverage;
+        for (const auto* PAlly : allies)
+        {
+            if (distance(position, PAlly->loc.p) <= range)
+            {
+                ++coverage.allies;
+                if (PAlly->GetHPP() < 25)
+                {
+                    ++coverage.urgent;
+                }
+                if (PAlly == PTank)
+                {
+                    ++coverage.tank;
+                }
+            }
+        }
+        return coverage;
+    };
+
+    const auto currentCoverage = coverageAt(POwner->loc.p, coverageRange);
+    const auto actionCoverage  = coverageAt(POwner->loc.p, CastingDistance);
+    m_InTransit                = false;
+
+    // Allow a full native gambit cycle even when no usable cure is available.
+    const bool urgent = actionCoverage.urgent > 0 || POwner->GetHPP() < 25;
+    if (urgent && !m_UrgentPositionEpisode)
+    {
+        m_UrgentPositionEpisode = true;
+        m_UrgentPositionUntil   = m_Tick + 3s;
+        m_LastRepositionTime    = m_Tick;
+    }
+    else if (!urgent)
+    {
+        m_UrgentPositionEpisode = false;
+    }
+
+    const bool hasAggro = PTank == POwner;
+    if ((urgent && m_Tick < m_UrgentPositionUntil) || (hasAggro && actionCoverage.allies > 0))
+    {
+        path.Clear();
+        return;
+    }
+
+    const auto preservesUrgent = [&](const position_t& position)
+    {
+        for (const auto* PAlly : allies)
+        {
+            if (PAlly->GetHPP() < 25 && distance(POwner->loc.p, PAlly->loc.p) <= CastingDistance &&
+                distance(position, PAlly->loc.p) > CastingDistance)
+            {
+                return false;
+            }
+        }
+        return true;
+    };
+
+    if (m_FlankTarget != PTarget->entityId())
+    {
+        path.Clear();
+        m_FlankTarget      = PTarget->entityId();
+        m_FlankSettled     = false;
+        m_FlankFacing      = PTarget->loc.p.rotation;
+        m_FlankTurnTime    = m_Tick;
+        m_FlankProbeOffset = 0;
+    }
+
+    if (path.IsFollowingPath())
+    {
+        if (!preservesUrgent(path.GetDestination()) || distance(POwner->loc.p, path.GetDestination()) <= 1.0f)
+        {
+            path.Clear();
+            m_LastRepositionTime = m_Tick;
+        }
+        return;
+    }
+
+    if (m_Tick - m_LastRepositionTime < 3s)
+    {
+        return;
+    }
+    m_LastRepositionTime = m_Tick;
+    if (std::abs(angleDifference(PTarget->loc.p.rotation, m_FlankFacing)) > 8)
+    {
+        m_FlankFacing   = PTarget->loc.p.rotation;
+        m_FlankTurnTime = m_Tick;
+    }
+
+    const float currentRange = distance(POwner->loc.p, PTarget->loc.p);
+    const bool  rangeFits    = desired == 0 || std::abs(currentRange - desired) <= 2.5f;
+    const bool  sideFits     = (side == 0 && beside(POwner->loc.p, PTarget->loc.p, 64)) ||
+                               (side == 1 && toEntitysLeft(POwner->loc.p, PTarget->loc.p, 64)) ||
+                               (side == 2 && toEntitysRight(POwner->loc.p, PTarget->loc.p, 64));
+    if (m_FlankSettled && sideFits && rangeFits && currentCoverage.allies == allies.size() && path.ValidPosition(POwner->loc.p))
+    {
+        // All allies are covered. Only far mode needs occasional probes for extra distance.
+        if (desired > 0 || m_Tick - m_LastFlankPlanTime < 10s)
+        {
+            return;
+        }
+    }
+    m_LastFlankPlanTime = m_Tick;
+
+    struct Candidate
+    {
+        position_t                   position;
+        trust::positioning::Coverage coverage;
+        bool                         preferredSide;
+        float                        rangeError;
+        float                        travel;
+    };
+
+    const auto makeCandidate = [&](const position_t& position, bool preferredSide)
+    {
+        const float enemyDistance = distance(position, PTarget->loc.p);
+        const float rangeError    = [&]
+        {
+            if (desired > 0)
+            {
+                return std::abs(enemyDistance - desired);
+            }
+            return -enemyDistance;
+        }();
+        return Candidate{ position, coverageAt(position, coverageRange), preferredSide, rangeError, distance(POwner->loc.p, position) };
+    };
+    const auto better = [spread](const Candidate& left, const Candidate& right)
+    {
+        const auto comparison = trust::positioning::compareCoverage(left.coverage, right.coverage, spread);
+        if (comparison != 0)
+        {
+            return comparison > 0;
+        }
+        if (left.preferredSide != right.preferredSide)
+        {
+            return left.preferredSide;
+        }
+        if (std::floor(left.rangeError) != std::floor(right.rangeError))
+        {
+            return std::floor(left.rangeError) < std::floor(right.rangeError);
+        }
+        return left.travel < right.travel;
+    };
+
+    // Snap height through the same navmesh used by PathTo, rejecting large projections.
+    const auto validate = [&](position_t& position)
+    {
+        const auto snapped = POwner->loc.zone->navMesh()->findClosestValidPoint(position);
+        if (!snapped || distance(position, *snapped) > 2.0f || std::abs(position.y - snapped->y) > 2.0f)
+        {
+            return false;
+        }
+        position = *snapped;
+        return preservesUrgent(position) && path.ValidPosition(position) && POwner->CanSeeTarget(position) && PTarget->CanSeeTarget(position);
+    };
+
+    const auto radii = [&]() -> std::array<float, 6>
+    {
+        if (desired > 0)
+        {
+            return { desired, std::max(1.0f, desired - 2.0f), std::min(25.0f, desired + 2.0f), std::max(1.0f, desired - 4.0f), std::min(25.0f, desired + 4.0f), std::max(1.0f, desired - 6.0f) };
+        }
+        return { 22.0f, 18.0f, coverageRange, 10.0f, 7.0f, 4.0f };
+    }();
+
+    std::vector<Candidate> candidates;
+    candidates.reserve(36);
+    for (const auto radius : radii)
+    {
+        if (hasAggro)
+        {
+            break;
+        }
+        for (const int flank : { -64, 64 })
+        {
+            for (const int offset : { 0, -12, 12 })
+            {
+                auto position = nearPosition(PTarget->loc.p, radius, static_cast<float>(flank + offset) * std::numbers::pi_v<float> / 128.0f);
+                if (validate(position) && beside(position, PTarget->loc.p, 64))
+                {
+                    const bool preferredSide = side == 0 ||
+                                               (side == 1 && toEntitysLeft(position, PTarget->loc.p, 64)) ||
+                                               (side == 2 && toEntitysRight(position, PTarget->loc.p, 64));
+                    candidates.push_back(makeCandidate(position, preferredSide));
+                }
+            }
+        }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), better);
+
+    std::array<unsigned, 2> seen{};
+    std::array<unsigned, 2> probes{};
+    for (const auto& candidate : candidates)
+    {
+        const auto comparison = trust::positioning::compareCoverage(currentCoverage, candidate.coverage, spread);
+        if (comparison > 0)
+        {
+            // Remaining candidates cover fewer priority allies. Rotate the route probes
+            // already tried before falling back to the current spot or a coverage move.
+            break;
+        }
+        // Debounce turns, then recover a real flank once the enemy holds its facing.
+        const bool turning = m_Tick - m_FlankTurnTime < 6s;
+        const bool farFits = desired > 0 || distance(candidate.position, PTarget->loc.p) <= currentRange + 2.5f;
+        if (comparison == 0 && m_FlankSettled && path.ValidPosition(POwner->loc.p) &&
+            ((sideFits && rangeFits && farFits) || turning))
+        {
+            return;
+        }
+        if (candidate.travel <= 1.0f)
+        {
+            m_FlankSettled = true;
+            return;
+        }
+        const auto flankIndex = [&]() -> unsigned
+        {
+            if (toEntitysLeft(candidate.position, PTarget->loc.p, 64))
+            {
+                return 0;
+            }
+            return 1;
+        }();
+        if (seen[flankIndex]++ < m_FlankProbeOffset || probes[flankIndex] >= 3)
+        {
+            continue;
+        }
+        ++probes[flankIndex];
+        if (path.PathTo(candidate.position, PATHFLAG_RUN) && path.IsPathDirect())
+        {
+            m_FlankSettled     = true;
+            m_FlankProbeOffset = 0;
+            return;
+        }
+        path.Clear();
+    }
+    // Bound route probes and rotate through lower-ranked candidates on later retries.
+    m_FlankProbeOffset += 3;
+    if (m_FlankProbeOffset >= std::max(seen[0], seen[1]))
+    {
+        m_FlankProbeOffset = 0;
+    }
+    m_LastRepositionTime = m_Tick + 3s;
+
+    // Both flanks are blocked. Hold a useful healing position, or recover toward allies.
+    if (POwner->GetLocalVar("StPosBlocked") == 0 && actionCoverage.allies > 0)
+    {
+        return;
+    }
+
+    candidates.clear();
+    for (const auto* PAlly : allies)
+    {
+        auto        position = PAlly->loc.p;
+        const float span     = distance(POwner->loc.p, position);
+        if (span > coverageRange - 1.0f)
+        {
+            const float fraction = (coverageRange - 1.0f) / span;
+            position.x += (POwner->loc.p.x - position.x) * fraction;
+            position.z += (POwner->loc.p.z - position.z) * fraction;
+        }
+        if (validate(position))
+        {
+            candidates.push_back(makeCandidate(position, false));
+        }
+    }
+    std::stable_sort(candidates.begin(), candidates.end(), better);
+    unsigned recoveryProbes = 0;
+    for (const auto& candidate : candidates)
+    {
+        if (trust::positioning::compareCoverage(candidate.coverage, currentCoverage, spread) <= 0)
+        {
+            continue;
+        }
+        if (++recoveryProbes > 3)
+        {
+            break;
+        }
+        if (path.PathTo(candidate.position, PATHFLAG_RUN) && path.IsPathDirect())
+        {
+            m_FlankSettled = false;
+            return;
+        }
+        path.Clear();
+    }
+}
+
 void CTrustController::PathOutToDistance(const CBattleEntity* PTarget, const float amount)
 {
     TracyZoneScoped;
@@ -536,6 +1241,11 @@ auto CTrustController::Ability(const EntityId target, uint16 abilityid) -> bool
 {
     TracyZoneScoped;
 
+    if (!static_cast<CTrustEntity*>(POwner)->canUseRegisteredAbility(abilityid))
+    {
+        return false;
+    }
+
     if (POwner->PRecastContainer->HasRecast(xi::RecastType::Ability, static_cast<xi::Recast>(abilityid), 0s))
     {
         return false;
@@ -574,6 +1284,12 @@ auto CTrustController::RangedAttack(const EntityId target) -> bool
 auto CTrustController::Cast(const EntityId target, SpellID spellid) -> bool
 {
     TracyZoneScoped;
+
+    const auto* trust = static_cast<CTrustEntity*>(POwner);
+    if (trust->trustID() == static_cast<uint32>(SpellID::Kupipi) && !hasSpellAtCurrentLevel(*trust, spellid))
+    {
+        return false;
+    }
 
     FaceTarget(target);
 
@@ -651,11 +1367,24 @@ auto CTrustController::GetTopEnmity() const -> CBattleEntity*
     TracyZoneScoped;
 
     CBattleEntity* PEntity = nullptr;
-    if (const auto* PMob = dynamic_cast<CMobEntity*>(POwner->PMaster->GetBattleTarget()))
+    if (const auto* PMob = dynamic_cast<CMobEntity*>(GetCombatTarget()))
     {
         return PMob->PEnmityContainer->GetHighestEnmity();
     }
     return PEntity;
+}
+
+auto CTrustController::GetCombatTarget() const -> CBattleEntity*
+{
+    if (m_Order != OrderState::None)
+    {
+        return m_OrderTarget.resolve<CBattleEntity>();
+    }
+    if (POwner->PMaster)
+    {
+        return POwner->PMaster->GetBattleTarget();
+    }
+    return nullptr;
 }
 
 auto CTrustController::GetPartyPosition() const -> uint8

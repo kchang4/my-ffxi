@@ -10,11 +10,14 @@ describe('Trust gambits', function()
         mob:respawn()
         mob:setMobMod(xi.mobMod.NO_MOVE, 1)
         mob:setUnkillable(true)
+        -- Respawn can pick a different position from the one moveTo selected.
+        mob:setPos(player:getPos())
 
         player:spawnTrust(xi.magic.spell.AMCHUCHU)
         xi.test.world:skipTime(1)
         local amchuchu = player:getPartyWithTrusts()[2]
         assert(amchuchu and amchuchu:isTrust(), 'precondition: Amchuchu was summoned')
+        amchuchu:setPos(player:getPos())
         player:setCharVar('TrustEngageType', 1)
         mob:updateEnmity(player)
         player:engage(mob:getTargID())

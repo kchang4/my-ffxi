@@ -3491,6 +3491,17 @@ end
 function CBaseEntity:spawnTrust(trustId)
 end
 
+---@param trust CBaseEntity
+---@param action 'attack'|'stop'|'pull-melee'|'pull-ability'|'pull-spell'
+---@param target CBaseEntity?
+---@return boolean accepted
+function CBaseEntity:orderTrust(trust, action, target)
+end
+
+---@param grants table<integer, integer> Trust job ability IDs and minimum Trust levels
+function CBaseEntity:setTrustAbilityLevels(grants)
+end
+
 ---@return nil
 function CBaseEntity:clearTrusts()
 end

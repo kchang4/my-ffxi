@@ -24,12 +24,14 @@
 
 class CCharEntity;
 class CTrustEntity;
+class CMobSpellList;
 
 namespace trustutils
 {
 
 // We cache all of this so we don't have to hit the database every time a trust is spawned
 void LoadTrustList();
+auto GetTrustSpellList(uint16 trustId) -> const CMobSpellList*;
 auto SpawnTrust(CCharEntity* PMaster, uint32 TrustID) -> CTrustEntity*;
 
 }; // namespace trustutils

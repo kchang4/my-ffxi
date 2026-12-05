@@ -123,6 +123,12 @@ end
 function GetSpell(id)
 end
 
+---@nodiscard
+---@param trustId integer Trust summoning spell ID
+---@return table<integer, { minLevel: integer, maxLevel: integer, family: integer, name: string, targetFlags: integer, isDebuff: boolean, isRaise: boolean }>
+function GetTrustSpellLevels(trustId)
+end
+
 ---@param mobid integer
 ---@param arg2 CInstance|integer?
 ---@param arg3 integer?

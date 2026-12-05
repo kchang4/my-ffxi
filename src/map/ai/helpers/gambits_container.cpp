@@ -146,7 +146,7 @@ auto CGambitsContainer::Tick(timer::time_point tick) -> Task<void>
         auto isValidMember = [this](CBattleEntity* PSettableTarget, CBattleEntity* PPartyTarget)
         {
             return !PSettableTarget && PPartyTarget->isAlive() && POwner->loc.zone == PPartyTarget->loc.zone &&
-                   distance(POwner->loc.p, PPartyTarget->loc.p) <= 15.0f;
+                   distance(POwner->loc.p, PPartyTarget->loc.p) <= CTrustController::CastingDistance;
         };
 
         G_TARGET targetType = gambit.target_selector;
@@ -1413,7 +1413,7 @@ auto CGambitsContainer::CheckTrigger(const CBattleEntity* triggerTarget, const G
             {
                 bool  canUseUriel = false;
                 auto* PMaster     = dynamic_cast<CCharEntity*>(POwner->PMaster);
-                auto* PMob        = dynamic_cast<CMobEntity*>(PMaster->GetBattleTarget());
+                auto* PMob        = dynamic_cast<CMobEntity*>(controller->GetCombatTarget());
 
                 if (PMob != nullptr && PMob->PEnmityContainer != nullptr)
                 {

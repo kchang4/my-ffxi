@@ -61,6 +61,11 @@ CTrustEntity::CTrustEntity(CCharEntity* PChar, uint32 trustId, IsPassiveTrust is
     m_bReleaseTargIDOnDisappear = true;
     spawnAnimation              = xi::SpawnAnimation::Special; // Initial spawn has the special spawn-in animation
 
+    if (trustId == static_cast<uint32>(SpellID::Valaineral) || trustId == static_cast<uint32>(SpellID::Kupipi))
+    {
+        abilityLevels_.emplace();
+    }
+
     PAI = std::make_unique<CAIContainer>(this,
                                          std::make_unique<CPathFind>(this),
                                          std::make_unique<CTrustController>(PChar, this),
@@ -75,6 +80,23 @@ CTrustEntity::~CTrustEntity()
 auto CTrustEntity::trustID() const -> uint32
 {
     return trustID_;
+}
+
+void CTrustEntity::setAbilityLevels(AbilityLevels levels)
+{
+    abilityLevels_ = std::move(levels);
+}
+
+auto CTrustEntity::canUseRegisteredAbility(uint16 abilityId) const -> bool
+{
+    // Other Trust scripts keep their existing dispatch until they register a repertoire.
+    if (!abilityLevels_)
+    {
+        return true;
+    }
+
+    const auto grant = abilityLevels_->find(abilityId);
+    return grant != abilityLevels_->end() && GetMLevel() >= grant->second;
 }
 
 auto CTrustEntity::shieldSize() -> int8
@@ -215,12 +237,26 @@ void CTrustEntity::OnDespawn(CDespawnState& /*unused*/)
     PAI->EventHandler.triggerListener("DESPAWN", this);
 }
 
+auto CTrustEntity::OnAttack(CBattleEntity* PTarget, action_t& action) -> bool
+{
+    const bool attacked = CMobEntity::OnAttack(PTarget, action);
+    static_cast<CTrustController*>(PAI->GetController())->RecordOrderAction(action);
+    return attacked;
+}
+
+void CTrustEntity::OnAbility(CAbilityState& state, action_t& action)
+{
+    CBattleEntity::OnAbility(state, action);
+    static_cast<CTrustController*>(PAI->GetController())->RecordOrderAction(action);
+}
+
 void CTrustEntity::OnCastFinished(CMagicState& state, action_t& action)
 {
     // CMobEntity::OnCastFinished sets the MagicCool cooldown and taps the deaggro timer. CTrustController
     // replaces the mob ticks that read both, and trusts gate spells on the recast below instead.
     // NOLINTNEXTLINE(bugprone-parent-virtual-call): Grandparent call, skips CMobEntity's impl on purpose.
     CBattleEntity::OnCastFinished(state, action);
+    static_cast<CTrustController*>(PAI->GetController())->RecordOrderAction(action);
 
     auto* PSpell = state.GetSpell();
 
