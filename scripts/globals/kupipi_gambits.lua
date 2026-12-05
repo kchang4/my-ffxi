@@ -260,10 +260,10 @@ book.register = function(mob, profile)
         if target then
             local mode, predicates = 'all', {}
             if custom then
-                mode, predicates = groups.read(owner, slotKey(slot))
+                mode, predicates = groups.read(owner, slotKey(slot), 1)
             end
 
-            local valid = #predicates <= 3
+            local valid = #predicates <= 7
             for _, predicate in ipairs(predicates) do
                 valid = valid and validPredicate(predicate[1], predicate[2])
             end
@@ -350,10 +350,10 @@ book.command = function(player, input)
         end
 
         if suffix ~= '' then
-            groupMode, predicates = groups.parse(suffix, 3, validPredicate)
+            groupMode, predicates = groups.parse(suffix, 7, validPredicate, 1)
 
             if not groupMode then
-                player:printToPlayer('TRUSTERR|book|Choose All or Any and at most four valid predicates.', channel)
+                player:printToPlayer('TRUSTERR|book|Choose a valid condition grouping and at most eight valid predicates.', channel)
                 return
             end
         end
@@ -381,10 +381,10 @@ book.command = function(player, input)
 
         indexed = true
     elseif op == 'move' then
-        local destination, expected = args:match('^(%d+) ([%d,;:%a%-]+)$')
+        local destination, expected = args:match('^(%d+) ([%d,;:%a%+%-]+)$')
         destination = tonumber(destination)
         local source = player:getCharVar(slotKey(slot))
-        local sourceMode, sourcePredicates = groups.read(player, slotKey(slot))
+        local sourceMode, sourcePredicates = groups.read(player, slotKey(slot), 1)
         local expectedSource = tuple(source)
         if #sourcePredicates > 0 or sourceMode ~= 'all' then
             expectedSource = string.format('%s:%s:%s', expectedSource, sourceMode, groups.serialize(sourcePredicates))
@@ -412,7 +412,7 @@ book.command = function(player, input)
         end
 
         -- Both dirty charvars are collected together by the map's transactional persistence batch.
-        local otherMode, otherPredicates = groups.read(player, slotKey(destination))
+        local otherMode, otherPredicates = groups.read(player, slotKey(destination), 1)
         player:setVolatileCharVar(slotKey(slot), other)
         player:setVolatileCharVar(slotKey(destination), source)
         groups.write(player, slotKey(slot), otherMode, otherPredicates)
@@ -454,7 +454,7 @@ book.command = function(player, input)
     local custom = player:getCharVar(slotKey(slot))
     local mode = player:getCharVar('SmartKupCustom') == 1 and 'custom' or 'default'
     local active = bit.band(mask, bit.lshift(1, slot - 1)) == 0 and 1 or 0
-    local groupMode, predicates = groups.read(player, slotKey(slot))
+    local groupMode, predicates = groups.read(player, slotKey(slot), 1)
     local response = string.format('KUPBOOK|%d|%s|%s|%d|%s', slot, mode, tuple(stock), active, tuple(custom))
     if #predicates > 0 then
         response = string.format('%s|%s|%s', response, groupMode, groups.serialize(predicates))

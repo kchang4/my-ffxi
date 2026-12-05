@@ -159,6 +159,14 @@ local function markDirty()
     state.status = string.format('Priority %02d has unsaved changes.', state.selectedSlot[1])
 end
 
+local function findChoice(row, pair)
+    for _, entry in ipairs(row.choices) do
+        if entry.id == pair[1] and pair[2] >= entry.min and pair[2] <= entry.max then
+            return entry
+        end
+    end
+end
+
 local function renderCondition()
     local row = state.rows[state.selectedSlot[1]]
     layout.fixedField('Target', row.target or 'Set by stock rule')
@@ -168,10 +176,10 @@ local function renderCondition()
     end
 
     groups.render(state.group, function(pair)
-        local selected = row.predicates[pair[1]]
+        local selected = findChoice(row, pair)
         if imgui.BeginCombo('Condition', selected and selected.label or 'Choose a condition') then
             for _, entry in ipairs(row.choices) do
-                if imgui.Selectable(entry.label, pair[1] == entry.id) then
+                if imgui.Selectable(entry.label, entry == selected) then
                     pair[1] = entry.id
                     pair[2] = math.max(entry.min, math.min(entry.max, pair[2]))
                     selected = entry
@@ -252,7 +260,7 @@ local function renderAction()
         if state.group then
             local terms = {}
             for _, pair in ipairs(state.group) do
-                local entry = row.predicates[pair[1]]
+                local entry = findChoice(row, pair)
                 if not entry then
                     imgui.TextDisabled('Choose a condition for each line.')
                     return
@@ -272,7 +280,7 @@ local function renderAction()
                 table.insert(terms, text)
             end
 
-            description = table.concat(terms, state.group.mode == 'all' and ' AND ' or ' OR ')
+            description = groups.describe(state.group, terms)
         end
 
         imgui.TextWrapped(string.format('If %s, use %s when available.', description, selected.label))
@@ -289,8 +297,7 @@ local function canSave(slot)
 
     if state.group then
         for _, pair in ipairs(state.group) do
-            local entry = row.predicates[pair[1]]
-            if not entry or pair[2] < entry.min or pair[2] > entry.max then
+            if not findChoice(row, pair) then
                 return false
             end
         end
@@ -424,14 +431,15 @@ function editor.handleMessage(message)
             tonumber(slot) == state.pending.slot
         then
             id = tonumber(id)
-            state.pending.predicates[id] = { id = id, min = tonumber(minimum), max = tonumber(maximum), label = label }
+            local key = string.format('%d:%s:%s', id, minimum, maximum)
+            state.pending.predicates[key] = { id = id, min = tonumber(minimum), max = tonumber(maximum), label = label }
         end
 
         return true
     end
 
     if message:match('^KJACOND|') then
-        local index, slot, mode, pairs, stockMode, stockPairs, target = message:match('^KJACOND|(%d+)|(%d+)|(%a+)|([^|]+)|(%a+)|([^|]+)|([^|]+)$')
+        local index, slot, mode, pairs, stockMode, stockPairs, target = message:match('^KJACOND|(%d+)|(%d+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)|([^|]+)$')
         if
             state.pending and tonumber(index) == trustIndex and
             tonumber(slot) == state.pending.slot
@@ -508,6 +516,10 @@ function editor.handleMessage(message)
         end
 
         table.sort(choices, function(left, right)
+            if left.id == right.id then
+                return left.min < right.min
+            end
+
             return left.id < right.id
         end)
 
@@ -517,7 +529,6 @@ function editor.handleMessage(message)
             savedOption = savedOption,
             defaultOption = defaultOption,
             condition = condition,
-            predicates = pending.predicates,
             choices = choices,
             group = pending.group,
             stock = pending.stock,

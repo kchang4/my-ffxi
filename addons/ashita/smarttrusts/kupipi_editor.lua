@@ -191,7 +191,7 @@ local function parseTuple(value)
 end
 
 local function parseBook(message)
-    local base, matchMode, extras = message:match('^(KUPBOOK|[^|]+|[^|]+|[^|]+|[^|]+|[^|]+)|(%a+)|([^|]+)$')
+    local base, matchMode, extras = message:match('^(KUPBOOK|[^|]+|[^|]+|[^|]+|[^|]+|[^|]+)|([^|]+)|([^|]+)$')
     local slotText, mode, stockText, legacyText, customText = (base or message):match('^KUPBOOK|(%d+)|(%a+)|([^|]+)|([01])|([^|]+)$')
     local slot = tonumber(slotText)
     if
@@ -664,7 +664,7 @@ local function ruleSentence()
         table.insert(phrases, conditionPhrase(condition, target, pair[2]))
     end
 
-    local predicate = table.concat(phrases, state.draft.group.mode == 'any' and ' or ' or ' and ')
+    local predicate = groups.describe(state.draft.group, phrases)
     if predicate == 'always' then
         local sentence = string.format('Always cast %s on %s.', action.name, targetPhrase(target))
         local row = state.bookBySlot[state.selectedSlot[1]]

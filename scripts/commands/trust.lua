@@ -258,14 +258,28 @@ commandObj.onTrigger = function(player, input)
 
             require('scripts/globals/smart_trust_rules').command(player, trustName, index, slot, 'on')
         else
-            local predicates = {}
-            local conditions = type(row[2][1]) == 'table' and row[2] or { row[2] }
-            for _, condition in ipairs(conditions) do
-                table.insert(predicates, table.concat(condition, ','))
+            local groups = require('scripts/globals/smart_trust_conditions')
+            local mode, predicates = groups.fromNative(row[2])
+            if not mode then
+                sendError(player, 'config', 'This stock condition layout cannot be represented by the editor.')
+                return
+            end
+
+            local _, sizes = groups.layout(mode, #predicates)
+            local expressions = {}
+            local position = 1
+            for _, size in ipairs(sizes) do
+                local alternatives = {}
+                for leaf = position, position + size - 1 do
+                    table.insert(alternatives, table.concat(predicates[leaf], ','))
+                end
+
+                table.insert(expressions, table.concat(alternatives, '+'))
+                position = position + size
             end
 
             player:printToPlayer(string.format('TRUSTTPL|%d|%d|%d|%d|%s|%s|%d',
-                index, slot, row[5], row[1], table.concat(predicates, '&'), table.concat(row[3], ','), row[4]), xi.msg.channel.SYSTEM_3)
+                index, slot, row[5], row[1], table.concat(expressions, '&'), table.concat(row[3], ','), row[4]), xi.msg.channel.SYSTEM_3)
         end
 
         return

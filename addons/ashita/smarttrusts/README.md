@@ -31,7 +31,9 @@ Resummon to apply **Party cures** and **Combat positioning**. Valaineral's routi
 
 Choose **Edit gambits** for either Trust. Select a **Priority slot**, read or edit its **IF** condition, choose its **THEN** action, and click **Save**. **Load stock row** copies the default into the draft for that priority. Click **Save** to apply it. Switching Trusts in the main window switches the open editor and discards unsaved edits. **Enable or disable stock rules** opens the original rule toggles.
 
-In the **IF** section, choose **Add condition** to put a second check on the same rule. **Match** then offers **All conditions** (every check must pass) or **Any condition** (one passing check is enough). A rule holds one to four conditions, one target selector and one action. Use **Remove condition** to drop a check. For a party-member target, the server evaluates the group for each candidate separately.
+In the **IF** section, use **Add condition** for a flat rule. Choose **Match** to require **All conditions** or **Any condition**. For mixed logic, choose **Required groups**. Every group must pass for the same candidate target. **Add alternative** adds an OR check within a group. **Add required group** starts another group joined with AND. The preview shows parentheses around alternatives. A player rule can contain up to eight conditions in total.
+
+For example, Valaineral can consider Chivalry when **HP is at least 50% AND (MP is below 50% OR TP is at least 1,000)**. Open priority 04, select **Required groups**, and make the first group the HP check. Put the MP and TP checks together in the second group. The direct command is `/say !trust 1 ability 4 0 1+2 2 50 3 50 6 1000`. The token `1+2` gives the size of each group in order. Use `2+2` when either check in the first pair and either check in the second pair must pass.
 
 Kupipi's personal spell rules and Valaineral's ten job ability priorities support these controls. Valaineral keeps the target and timing assigned to each priority. Save and resummon the Trust to use the edited rule.
 
@@ -91,10 +93,10 @@ The editor offers **Use full server stock behavior**, **Use saved behavior**, an
 For addon authors, `!trust <index> template <priority>` returns one record in this order:
 
 ```text
-TRUSTTPL|trustIndex|priority|minRegistrationLevel|target|condition,value[&condition,value]|reaction,selector,action|extraDelaySeconds
+TRUSTTPL|trustIndex|priority|minRegistrationLevel|target|conditionExpression|reaction,selector,action|extraDelaySeconds
 ```
 
-All condition pairs must match for the same candidate target. The reaction and selector identify how to interpret the action, for example a specific job ability, a mob skill, a specific spell or the highest available spell in a family. The minimum level controls when the rule is registered. The server still checks spell availability, recasts and legal targets when acting. Templates are read-only. Use the short `restore` command to replay one at its original priority. Kupipi's `add` and `set` commands use the spell editor's action index, documented below.
+In template replies, `&` separates required groups and `+` separates alternatives inside a group. All groups are checked for the same candidate target. The reaction and selector identify how to interpret the action, for example a specific job ability, a mob skill, a specific spell or the highest available spell in a family. The minimum level controls when the rule is registered. The server still checks spell availability, recasts and legal targets when acting. Templates are read-only. Use the short `restore` command to replay one at its original priority. Kupipi's `add` and `set` commands use the spell editor's action index, documented below.
 
 Valaineral's Uriel Blade eligibility and weaponskill listener, TP strategy, and shield modifiers run in the Trust script. Kupipi's summon messages and default positioning also remain in her script. Both profiles inherit these behaviors. The editor can therefore recreate stock without asking players to encode script callbacks or stat changes.
 
@@ -121,7 +123,7 @@ In `!trust 2 add`, **2** identifies Kupipi as the Trust that runs the rule. The 
 The editor fills in these numbers when you click **Save**. A macro or direct chat command takes the fields in this order.
 
 ```text
-/say !trust 2 add <slot> <target> <condition> <value> <action> <delay> [all|any <condition> <value> ...]
+/say !trust 2 add <slot> <target> <condition> <value> <action> <delay> [<match> <condition> <value> ...]
 ```
 
 For example, `/say !trust 2 add 1 1 1 60 2 0` means “At priority 1, if a party member has less than 60% HP, cast the highest available Cure.”
@@ -135,7 +137,7 @@ For example, `/say !trust 2 add 1 1 1 60 2 0` means “At priority 1, if a party
 | 5 | THEN action | `2` | The editor's action ID. Here it means **Highest available Cure**. Choose `1` for **Cure I** specifically. |
 | 6 | Extra delay in seconds | `0` | How long this rule waits after its action executes before it can run again. Valid choices are `0`, `15`, `30`, `60`, `120`, and `300`. Zero adds no wait. The spell's own recast still applies. |
 
-To require both HP below 60% and at least 500 missing HP on one party member before casting Cure, use `/say !trust 2 add 1 1 1 60 2 0 all 28 500`. The first condition is part of the original command. Each extra pair follows the word `all` or `any`. A `set` replaces the whole rule, so leave off the suffix to save a single condition.
+To require both HP below 60% and at least 500 missing HP on one party member before casting Cure, use `/say !trust 2 add 1 1 1 60 2 0 all 28 500`. The first condition is part of the original command. Each extra pair follows `all`, `any`, or a group-size token such as `1+2`. The sizes count every condition, including the first one in the base command. A `set` replaces the whole rule, so leave off the suffix to save a single condition.
 
 **Finding IDs.** Open `/smarttrusts`, select **Kupipi → Edit gambits**, and look for the number in square brackets beside a target, condition, status, or action. Each field has its own set of IDs. For direct-command lookup, `/say !trust 2 open 1 1` requests catalog page 1 for slot 1. A reply such as `KUPPAGE|2` points to the next page. Change the final number to `2` to read it.
 

@@ -70,20 +70,13 @@ local function conditionChoices(conditions)
         table.insert(choices, { ai.c[key], range[1], range[2], definition[1] })
     end
 
-    local group = conditions
-    if type(conditions[1]) == 'table' and conditions[1].conditions then
-        group = conditions[1]
-    end
-
-    local predicates = group.conditions or group
-    if type(predicates[1]) == 'number' then
-        predicates = { predicates }
-    end
+    local mode, predicates = groups.fromNative(conditions)
 
     for _, predicate in ipairs(predicates) do
         local found = false
         for _, choice in ipairs(choices) do
-            found = found or choice[1] == predicate[1]
+            found = found or
+                (choice[1] == predicate[1] and predicate[2] >= choice[2] and predicate[2] <= choice[3])
         end
 
         if not found then
@@ -106,10 +99,14 @@ local function conditionChoices(conditions)
     end
 
     table.sort(choices, function(left, right)
+        if left[1] == right[1] then
+            return left[2] < right[2]
+        end
+
         return left[1] < right[1]
     end)
 
-    return choices, predicates, group.logic == ai.logic.OR.value and 'any' or 'all'
+    return choices, predicates, mode
 end
 
 local function validPredicate(choices, condition, argument)
@@ -220,6 +217,11 @@ abilities.command = function(player, name, trustIndex, slot, option, suffix)
 
     local template = require('scripts/globals/valaineral_gambits').template(index)
     local choices, stockPredicates, stockMode = conditionChoices(template[2])
+    if not stockMode then
+        player:printToPlayer('TRUSTERR|ability|This stock condition layout cannot be edited.', xi.msg.channel.SYSTEM_3)
+        return
+    end
+
     local prefix = conditionKey(name, index)
     local key = optionKey(name, index)
     if option ~= nil then
@@ -240,12 +242,12 @@ abilities.command = function(player, name, trustIndex, slot, option, suffix)
 
         local mode, predicates
         if suffix ~= nil then
-            mode, predicates = groups.parse(suffix, 4, function(condition, argument)
+            mode, predicates = groups.parse(suffix, 8, function(condition, argument)
                 return validPredicate(choices, condition, argument)
             end)
 
             if not mode then
-                player:printToPlayer('TRUSTERR|ability|Choose All or Any and one to four allowed predicates.', xi.msg.channel.SYSTEM_3)
+                player:printToPlayer('TRUSTERR|ability|Choose a valid condition grouping and one to eight allowed predicates.', xi.msg.channel.SYSTEM_3)
                 return
             end
         end
